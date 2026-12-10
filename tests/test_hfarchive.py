@@ -1348,23 +1348,30 @@ def test_init_from_a_clone_keeps_the_guide_resolvable(tmp_path, monkeypatch):
     target = tmp_path / "work" / "models.yaml"
     assert hfa.main(["--init", "--config", str(target)]) == 0
     cat = hfa.load_catalog(target)
-    assert cat.guide == "docs/models-2026-11.md"
+    # the guide the curated selection names, e.g. docs/models-2026-12.md
+    guide = hfa.load_catalog(CURATED).guide
+    assert re.fullmatch(r"docs/models-\d{4}-\d{2}\.md", guide)
+    assert cat.guide == guide
+    name = guide.removeprefix("docs/")
     # nothing at ./docs: the clone's copy is used, unchanged config
-    assert hfa.guide_source(cat) == PROJECT_ROOT / "docs" / "models-2026-11.md"
+    assert hfa.guide_source(cat) == PROJECT_ROOT / "docs" / name
     dest = tmp_path / "drive"
     rec = hfa.archive_guide(cat, dest)
     assert rec["status"] == "downloaded"
-    assert (dest / "models-2026-11.md").read_bytes() == (
-        PROJECT_ROOT / "docs" / "models-2026-11.md").read_bytes()
+    assert (dest / name).read_bytes() == (PROJECT_ROOT / "docs" / name).read_bytes()
 
     # standalone script, no clone: GitHub at this version's tag, then main
     monkeypatch.setattr(hfa, "repo_root", lambda: tmp_path / "standalone")
-    assert hfa.guide_source(cat) == hfa.repo_raw_urls("docs/models-2026-11.md")[0]
+    assert hfa.guide_source(cat) == hfa.repo_raw_urls(guide)[0]
 
 
-def test_curated_selection_names_its_guide():
-    cat = hfa.load_catalog(CURATED)
-    assert cat.guide and (PROJECT_ROOT / cat.guide).is_file()
+@pytest.mark.parametrize("selection", sorted((PROJECT_ROOT / "examples").glob("archive-*.yaml")),
+                         ids=lambda p: p.name)
+def test_every_dated_selection_names_its_own_guide(selection):
+    cat = hfa.load_catalog(selection)
+    month = selection.stem.removeprefix("archive-")
+    assert cat.guide == f"docs/models-{month}.md"
+    assert (PROJECT_ROOT / cat.guide).is_file()
 
 
 def test_cli_list_and_dry_run_mention_the_guide_and_benchmarks(tmp_path, monkeypatch, capsys):

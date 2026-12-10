@@ -51,7 +51,7 @@ The default selection tags each model with the tiers it runs on in practice:
 | `tier-16gb` | 16 GB VRAM | 64 to 128 GB |
 | `tier-24gb` | 24 GB VRAM (a few entries need 32 GB) | 128 GB |
 
-[`docs/models-2026-11.md`](docs/models-2026-11.md) covers each model in the
+[`docs/models-2026-12.md`](docs/models-2026-12.md) covers each model in the
 selection, with benchmarks and a comparison with current closed frontier
 models.
 

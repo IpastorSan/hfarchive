@@ -46,7 +46,7 @@
 
 default_profile: core
 
-guide: docs/models-2026-11.md
+guide: docs/models-2026-12.md
 
 defaults:
   min_free_gb: 50          # refuse to download with less headroom than this
@@ -489,6 +489,405 @@ models:
   # Run with llama.cpp. MoE models: keep experts in RAM with --n-cpu-moe N
   # or -ot ".ffn_.*_exps.=CPU". Memory rule: VRAM + RAM >= file size + 10-20%.
 
+  # ---- Qwen4-35B-A3B (2026-12-04). The GGUFs are two-file folders: shard 2
+  # holds only the n-gram table (per_layer_token_embd), which llama.cpp keeps
+  # in RAM or reads from disk, never on the GPU.
+  - id: qwen4-35b-a3b-ud-q4kxl
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    include:
+      - UD-Q4_K_XL/*
+      - mmproj-F16.gguf
+      - README.md
+    category: llm
+    tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 37138675351
+    enabled: true
+    notes: >-
+      35B / 3B-active MoE with vision, plus a 20B n-gram embedding table and
+      a 2B MTP head. The Q4 folder is 36 GB because 11.5 GB of it is the
+      n-gram table (shard 2), which stays off the GPU. unsloth re-uploaded
+      after Qwen replaced the MTP module on 2026-12-07; bartowski's repo
+      still has the old one.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Sampling (Qwen card): thinking temp 1.0, top_p 0.95, top_k 20, min_p 0,
+        presence_penalty 0; non-thinking temp 0.7, top_p 0.8, top_k 20,
+        presence_penalty 1.5. Thinking is on by default at reasoning_effort
+        high; levels xhigh | high | low | off. Use `--reasoning off` rather
+        than reasoning_effort "off", which returns HTTP 500 in llama.cpp
+        (#33743). Keep preserve_thinking on (default). Context 1,048,576
+        native. Output budget: up to 262,144 reasoning + 131,072 answer tokens
+        (card). Load UD-Q4_K_XL/<first shard>. n-gram table: `-ot
+        per_layer_token_embd=CPU` keeps it in RAM; `--lazy-mode auto` (the
+        default in recent builds) reads it from disk on demand, so resident RAM
+        is far below the file size. 8 GB: add --n-cpu-moe 99 -c 32768
+        (estimate). 24 GB: all experts on GPU, n-gram table in RAM (estimate).
+        MTP is built into the file; MTP speculative decoding needs llama.cpp
+        with the 2026-12-05 MTP fix (#33778); older builds run the model
+        without it. One open report says sampling parameters are ignored
+        (#34230): check them in the server log. Vision: --mmproj mmproj-F16.gguf.
+    benchmarks:
+      - name: "DeepSWE 1.1"
+        score: 61.8
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "Terminal-Bench 4.1"
+        score: 21.2
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "FrontierCode-AA 2.0"
+        score: 16.1
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "NL2Repo"
+        score: 51.7
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "GPQA Diamond"
+        score: 86.9
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 25
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis; xhigh"
+
+  - id: qwen4-35b-a3b-ud-iq4xs
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    include:
+      - UD-IQ4_XS/*
+      - mmproj-F16.gguf
+      - README.md
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 32935851671
+    enabled: true
+    notes: >-
+      Smaller Qwen4 quant whose non-n-gram part (20.5 GB, shard 1) fits
+      entirely in 24 GB of VRAM; the 11.5 GB n-gram table stays in RAM.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Same settings as qwen4-35b-a3b-ud-q4kxl (Qwen card sampling; thinking
+        effort high by default; `--reasoning off` to disable). 24 GB: -m
+        UD-IQ4_XS/<first shard> -ngl 99 -ot per_layer_token_embd=CPU, all
+        experts on the GPU (estimate). Vision: --mmproj mmproj-F16.gguf.
+    benchmarks:
+      - name: "DeepSWE 1.1"
+        score: 61.8
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "Terminal-Bench 4.1"
+        score: 21.2
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "FrontierCode-AA 2.0"
+        score: 16.1
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 25
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis; xhigh"
+
+  - id: qwen4-35b-a3b-q8
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    include:
+      - Q8_0/*
+      - mmproj-F16.gguf
+      - README.md
+    category: llm
+    tags: [extended, llm, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 60892542359
+    enabled: true
+    notes: >-
+      Near-lossless Qwen4 copy, kept for a bigger card. 60 GB, of which
+      21.8 GB is the Q8_0 n-gram table (shard 2).
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Same settings as qwen4-35b-a3b-ud-q4kxl. -m Q8_0/<first shard> -ot
+        per_layer_token_embd=CPU; 16-24 GB: --n-cpu-moe 20 or more until VRAM
+        is full (estimate). Vision: --mmproj mmproj-F16.gguf.
+    benchmarks:
+      - name: "DeepSWE 1.1"
+        score: 61.8
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "Terminal-Bench 4.1"
+        score: 21.2
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "FrontierCode-AA 2.0"
+        score: 16.1
+        source: https://huggingface.co/Qwen/Qwen4-35B-A3B
+        date: 2026-12-10
+        note: "measured by Artificial Analysis, as cited on the Qwen card"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 25
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis; xhigh"
+
+  # ---- Flint 1.1 (Recursive, coding agents)
+  - id: flint-1.1-ud-q4kxl
+    hf_repo: unsloth/flint-v1.1-GGUF
+    include:
+      - flint-v1.1-UD-Q4_K_XL.gguf
+      - README.md
+    category: llm
+    tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 25105488592
+    enabled: true
+    notes: >-
+      Recursive's 39.8B / 2.5B-active MoE for coding agents, text only. The
+      card reports a 1.2-point loss at 4 bits (NVFP4, simulated).
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Sampling (Recursive card): temp 1.0, top_p 0.95, top_k 20; give hard
+        problems at least 32,768 output tokens including reasoning. Use the
+        GGUF's chat template (--jinja) and keep returned reasoning_content in
+        the history. Context 262,144. 8 GB: --n-cpu-moe 99 -c 32768
+        (estimate); ~25 GB RAM. 24 GB: nearly all on GPU, a few experts in RAM
+        (--n-cpu-moe 4, estimate).
+    benchmarks:
+      - name: "SWE-bench Verified"
+        score: 76.6
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent, mean pass@1 of 5"
+      - name: "Terminal-Bench 2.1"
+        score: 64.5
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; Terminus 2"
+      - name: "SWE-bench Pro v2"
+        score: 91.5
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent"
+      - name: "MCP-Atlas (filtered)"
+        score: 66.8
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; 407 of 500 tasks"
+      - name: "IFEval"
+        score: 96.2
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported"
+
+  - id: flint-1.1-ud-q3kxl
+    hf_repo: unsloth/flint-v1.1-GGUF
+    include:
+      - flint-v1.1-UD-Q3_K_XL.gguf
+      - README.md
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 18544270032
+    enabled: true
+    notes: Smaller Flint 1.1 quant (18.5 GB) that fits entirely in 24 GB of VRAM.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Same settings as flint-1.1-ud-q4kxl (temp 1.0, top_p 0.95, top_k 20,
+        --jinja, keep reasoning_content). 24 GB: -ngl 99, all on GPU, -c 65536
+        (estimate).
+    benchmarks:
+      - name: "SWE-bench Verified"
+        score: 76.6
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent, mean pass@1 of 5"
+      - name: "Terminal-Bench 2.1"
+        score: 64.5
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; Terminus 2"
+      - name: "SWE-bench Pro v2"
+        score: 91.5
+        source: https://huggingface.co/RecursiveSI/flint-v1.1
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent"
+
+  # ---- MiniCPM5-15B-A2.5B (small MoE)
+  - id: minicpm5-15b-a2.5b-q4km
+    hf_repo: openbmb/MiniCPM5-15B-A2.5B-GGUF
+    include:
+      - MiniCPM5-15B-A2.5B-Q4_K_M.gguf
+      - README.md
+    category: llm
+    tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 9115986893
+    enabled: true
+    notes: >-
+      OpenBMB's 15B / 2.5B-active MoE, text only, 9.1 GB: fast from RAM on
+      8 GB and fully in VRAM on 16 GB. Its own scores are far above what
+      Artificial Analysis measures for it (index 11).
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Card: llama.cpp b12847 or newer; llama-server -m
+        MiniCPM5-15B-A2.5B-Q4_K_M.gguf -ngl 99 -fa on --min-p 0 -c 8192
+        --jinja (llama.cpp's default min_p 0.05 can cause repetition). Sampling:
+        thinking (default) temp 1.0, top_p 0.95, min_p 0 (repetition_penalty
+        1.05 if it repeats); non-thinking temp 0.7, top_p 0.8, top_k 20,
+        presence_penalty 1.5 via chat_template_kwargs {"enable_thinking":
+        false}. Pass prior reasoning back in agent loops. Context 524,288.
+        8 GB: --n-cpu-moe 10 (estimate).
+    benchmarks:
+      - name: "SWE-bench Verified"
+        score: 68.4
+        source: https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent 2.4.6"
+      - name: "Terminal-Bench 2.1"
+        score: 50.2
+        source: https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B
+        date: 2026-12-10
+        note: "self-reported; mini-swe-agent 2.4.6"
+      - name: "LiveCodeBench v6"
+        score: 82.1
+        source: https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "Terminal-Bench 4.0"
+        score: 0.0
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
+      - name: "GPQA Diamond"
+        score: 84.4
+        source: https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B
+        date: 2026-12-10
+        note: "self-reported"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 11
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
+
+  # ---- Ling-3.2-air (inclusionAI, 124B / 5.5B)
+  - id: ling-3.2-air-iq4xs
+    hf_repo: bartowski/Ling-3.2-air-GGUF
+    include:
+      - Ling-3.2-air-IQ4_XS/*
+      - mmproj-Ling-3.2-air-f16.gguf
+      - README.md
+    category: llm
+    tags: [extended, llm, tier-8gb, tier-16gb, tier-24gb]
+    license: mit
+    gated: false
+    approx_bytes: 71981601882
+    enabled: true
+    notes: >-
+      124B / 5.5B-active hybrid-linear MoE with vision and MTP. 71 GB: needs
+      ~80 GB of RAM with its experts offloaded. ling-3.2-air-abliteration-lora
+      turns this file into the abliterated model.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Sampling (inclusionAI card): temp 1.0, top_p 0.95, top_k 20, thinking
+        on (chat_template_kwargs {"enable_thinking": true}). bartowski card:
+        quantized with llama.cpp b12600, needs that build or newer; MTP
+        speculative decoding with --spec-type draft-mtp. 8 GB: -m
+        Ling-3.2-air-IQ4_XS/<first shard> --n-cpu-moe 99 -c 32768 (estimate).
+        Vision: --mmproj mmproj-Ling-3.2-air-f16.gguf.
+    benchmarks:
+      - name: "Terminal-Bench 4.0"
+        score: 26.8
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
+      - name: "FrontierCode-AA 2.0"
+        score: 8.1
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 23
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
+      - name: "AutomationBench-AA"
+        score: 61
+        source: https://huggingface.co/inclusionAI/Ling-3.2-air
+        date: 2026-12-10
+        note: "as quoted on the model card"
+
+  # ---- Nemotron 3.5 Bolt 74B-A9B (NVIDIA's own 2-bit GGUF)
+  - id: nemotron-3.5-bolt-74b-a9b-24gb
+    hf_repo: nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF
+    include:
+      - NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf
+      - mmproj-NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf
+      - README.md
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 23752108069
+    enabled: true
+    notes: >-
+      74B / 9B-active MoE with vision, compressed from Nemotron 3.5 Super VL
+      and quantized by NVIDIA to fit 24 GB of memory (experts at IQ2_XXS).
+      The card's own recipes target 32 GB+ cards; on 24 GB some layers stay
+      in RAM. Licence: NVIDIA OpenMDW 1.1. The DFlash drafter the card's
+      recipes use (the -LiLiCorr-GGUF repo) is not archived.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Card: temp 1.0, top_p 0.95; thinking via chat template
+        (enable_thinking true/false). 28 GB recipe: llama-server --model
+        <gguf> --mmproj <mmproj> --ctx-size 65536 --cache-type-k q8_0
+        --cache-type-v q8_0 --flash-attn on --jinja (plus a DFlash drafter, not
+        archived). Context up to 262,144. 24 GB: --n-cpu-moe 8 -c 32768
+        (estimate).
+    benchmarks:
+      - name: "Terminal-Bench 2.1"
+        score: 50.98
+        source: https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF
+        date: 2026-12-10
+        note: "self-reported; measured on this 2-bit file"
+      - name: "GPQA Diamond"
+        score: 86.43
+        source: https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF
+        date: 2026-12-10
+        note: "self-reported; measured on this 2-bit file"
+      - name: "PinchBench"
+        score: 87.82
+        source: https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF
+        date: 2026-12-10
+        note: "self-reported; measured on this 2-bit file"
+
+  # ---- models kept from 2026-11
+
   - id: qwen3.8-flash-next-ud-q3kxl
     hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
     include:
@@ -551,10 +950,10 @@ models:
         source: https://huggingface.co/Qwen/Qwen3.8-Flash-Next
         date: 2026-11-13
         note: "self-reported"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 28.6
+      - name: "AA Intelligence Index v5.0.2"
+        score: 28
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis"
 
   - id: qwen3.8-flash-next-ud-iq4xs
@@ -616,10 +1015,10 @@ models:
         source: https://huggingface.co/Qwen/Qwen3.8-Flash-Next
         date: 2026-11-13
         note: "self-reported"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 28.6
+      - name: "AA Intelligence Index v5.0.2"
+        score: 28
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis"
 
   - id: glm-5.3-flash-ud-iq1s
@@ -682,10 +1081,10 @@ models:
         source: https://artificialanalysis.ai/leaderboards/models
         date: 2026-11-13
         note: "measured by Artificial Analysis"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 27.8
+      - name: "AA Intelligence Index v5.0.2"
+        score: 28
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis"
 
   - id: glm-5.3-flash-ud-q2kxl
@@ -745,10 +1144,10 @@ models:
         source: https://artificialanalysis.ai/leaderboards/models
         date: 2026-11-13
         note: "measured by Artificial Analysis"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 27.8
+      - name: "AA Intelligence Index v5.0.2"
+        score: 28
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis"
 
   - id: glm-5.3-ud-iq1s
@@ -760,7 +1159,7 @@ models:
     tags: [extended, llm]
     license: other
     gated: false
-    approx_bytes: 216715380279
+    approx_bytes: 216715384542
     enabled: true
     notes: >-
       Archive only; at least 217 GB, doesn't fit in 128 GB RAM + 24 GB VRAM.
@@ -873,11 +1272,11 @@ models:
         source: https://artificialanalysis.ai/leaderboards/models
         date: 2026-11-13
         note: "measured by Artificial Analysis; high effort"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 3.8
+      - name: "AA Intelligence Index v5.0.2"
+        score: 4
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
-        note: "measured by Artificial Analysis; high effort"
+        date: 2026-12-10
+        note: "measured by Artificial Analysis; high"
 
   - id: qwen3-coder-next-ud-q4kxl
     hf_repo: unsloth/Qwen3-Coder-Next-GGUF
@@ -885,12 +1284,14 @@ models:
       - Qwen3-Coder-Next-UD-Q4_K_XL.gguf
       - README.md
     category: llm
-    tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, llm, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
     approx_bytes: 49608488431
     enabled: true
-    notes: 80B / 3B-active coding MoE. Needs ~8 GB VRAM + 48 GB RAM.
+    notes: >-
+      80B / 3B-active coding MoE. Needs ~8 GB VRAM + 48 GB RAM. Extended
+      since 2026-12: qwen4-35b-a3b-ud-q4kxl codes better with less memory.
     usage:
       runtime: llama.cpp
       notes: |
@@ -938,12 +1339,14 @@ models:
       - mmproj-F16.gguf
       - README.md
     category: llm
-    tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, llm, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
     approx_bytes: 23259806408
     enabled: true
-    notes: 35B / 3B-active MoE with vision. Fits fully in VRAM on 24 GB.
+    notes: >-
+      35B / 3B-active MoE with vision. Fits fully in VRAM on 24 GB. Extended
+      since 2026-12: qwen4-35b-a3b-ud-q4kxl does the same job better.
     usage:
       runtime: llama.cpp
       notes: |
@@ -1006,7 +1409,7 @@ models:
     tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 18269748609
+    approx_bytes: 18269748817
     enabled: true
     notes: |
       Thinking Machines' 26.4B / 3.4B-active looped MoE with vision (the middle
@@ -1067,11 +1470,11 @@ models:
         source: https://huggingface.co/thinkingmachines/Inkling-2-Mini
         date: 2026-11-23
         note: "self-reported"
-      - name: "Artificial Analysis Intelligence Index v5.0"
-        score: 20.1
-        source: https://huggingface.co/thinkingmachines/Inkling-2-Mini
-        date: 2026-11-23
-        note: "as quoted on the model card"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 20
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
 
   - id: inkling-2-mini-q8
     hf_repo: ggml-org/Inkling-2-Mini-GGUF
@@ -1083,7 +1486,7 @@ models:
     tags: [extended, llm, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 28461907105
+    approx_bytes: 28461907313
     enabled: true
     notes: |
       Near-lossless copy of Inkling 2 Mini (KL divergence 0.0030 against BF16,
@@ -1138,11 +1541,11 @@ models:
         source: https://huggingface.co/thinkingmachines/Inkling-2-Mini
         date: 2026-11-23
         note: "self-reported"
-      - name: "Artificial Analysis Intelligence Index v5.0"
-        score: 20.1
-        source: https://huggingface.co/thinkingmachines/Inkling-2-Mini
-        date: 2026-11-23
-        note: "as quoted on the model card"
+      - name: "AA Intelligence Index v5.0.2"
+        score: 20
+        source: https://artificialanalysis.ai/leaderboards/models
+        date: 2026-12-10
+        note: "measured by Artificial Analysis"
 
   - id: nex-n2.5-mini-q4km
     hf_repo: abenzerps/Nex-N2.5-mini-GGUF
@@ -1258,7 +1661,7 @@ models:
     tags: [core, llm, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 14526271202
+    approx_bytes: 14526271758
     enabled: true
     notes: 24B / 2B-active MoE. Fast even from system RAM.
     usage:
@@ -1686,10 +2089,10 @@ models:
         source: https://artificialanalysis.ai/leaderboards/models
         date: 2026-11-13
         note: "measured by Artificial Analysis; reasoning"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 4.4
+      - name: "AA Intelligence Index v5.0.2"
+        score: 4
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis; reasoning"
 
   - id: gemma-4-31b-ud-q4kxl
@@ -1750,10 +2153,10 @@ models:
         source: https://artificialanalysis.ai/leaderboards/models
         date: 2026-11-13
         note: "measured by Artificial Analysis; reasoning"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 4.4
+      - name: "AA Intelligence Index v5.0.2"
+        score: 4
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis; reasoning"
 
   - id: edge0-145b-q3k
@@ -1762,7 +2165,7 @@ models:
     tags: [extended, llm, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 105368207710
+    approx_bytes: 106275763430
     enabled: true
     notes: >-
       Qwen3.8-Flash-Next derivative with latent MoE and SSD-streamed
@@ -1803,7 +2206,7 @@ models:
     tags: [extended, llm, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 92281880127
+    approx_bytes: 93189435852
     enabled: true
     notes: >-
       Smaller sibling of Edge0-145B, same format. Runtime lives at
@@ -1928,10 +2331,10 @@ models:
         source: https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
         date: 2026-11-13
         note: "self-reported"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 13.6
+      - name: "AA Intelligence Index v5.0.2"
+        score: 14
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
+        date: 2026-12-10
         note: "measured by Artificial Analysis"
 
   - id: deepseek-v4.1-flash-1017-ud-iq1s
@@ -1991,11 +2394,292 @@ models:
         source: https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017
         date: 2026-11-13
         note: "self-reported; text-only, no tools"
-      - name: "AA Intelligence Index v5.0.1"
-        score: 32.6
+      - name: "AA Intelligence Index v5.0.2"
+        score: 32
         source: https://artificialanalysis.ai/leaderboards/models
-        date: 2026-11-13
-        note: "measured by Artificial Analysis; max effort"
+        date: 2026-12-10
+        note: "measured by Artificial Analysis; max"
+
+
+  # ===================================================== 24 GB stacks
+  # Weights for the serving engines in the 24 GB stacks section of
+  # `runtimes:` (TabbyAPI + exllamav3, SGLang, TensorFold, trellis-serve).
+  # They are not GGUF and do not run in llama.cpp. EXL3 repos keep one
+  # bits-per-weight per branch, pinned with `revision`.
+
+  - id: qwen3.8-27b-exl3-5.0bpw
+    hf_repo: turboderp/Qwen3.8-27B-exl3
+    revision: SCP_5.00bpw
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 19588728426
+    enabled: true
+    notes: >-
+      Qwen3.8-27B at 5.0 bits per weight (self-calibrated, fractional-K +
+      YAQA, 6 bpw vision tower). The whole SCP_5.00bpw branch.
+    usage:
+      runtime: tabbyAPI
+      notes: |
+        TabbyAPI: model_dir = the archive folder, model_name =
+        qwen3.8-27b-exl3-5.0bpw (exllamav3 v1.7.2). Sampling as for Qwen3.8-27B
+        (Qwen card): thinking temp 1.0, top_p 0.95, top_k 20, min_p 0;
+        non-thinking temp 0.7, top_p 0.8, presence_penalty 1.5. 19.6 GB: 24 GB
+        card with a few GB for the KV cache; quantize the cache (cache_mode Q8
+        or Q6) for long context (estimate).
+    benchmarks:
+      - name: "KL divergence from BF16"
+        score: 0.0022
+        source: https://huggingface.co/turboderp/Qwen3.8-27B-exl3
+        date: 2026-12-10
+        note: "read from the quantizer's KL chart"
+
+  - id: qwen3.8-27b-exl3-3.0bpw
+    hf_repo: turboderp/Qwen3.8-27B-exl3
+    revision: 3.00bpw
+    category: llm
+    tags: [extended, llm, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 13843803198
+    enabled: true
+    notes: >-
+      Qwen3.8-27B at 3.0 bpw (plain quant, branch 3.00bpw at commit 6fe61ad6).
+      The weights the trellis-serve RTX 3090 recipes and TensorFold's EXL3
+      path use; MTP lives inside the checkpoint, no separate drafter.
+    usage:
+      runtime: trellis-serve
+      notes: |
+        trellis-serve (SGLang 0.5.20 + exllamav3 1.5.1 + the sglang-exl3
+        plugin) runs it from its Docker image; the hot-token map its Qwen3.8
+        recipe loads (qwen38_hot32k_v2.pt) exists only inside that image, so
+        the image must be saved by hand (`docker save`). Ampere or newer. It
+        also loads in TabbyAPI (13.8 GB: fits 16 GB fully in VRAM, estimate,
+        untested) and TensorFold (read RUNBOOK.md for which families pass on
+        which card). Sampling as for Qwen3.8-27B (Qwen card): thinking temp
+        1.0, top_p 0.95, top_k 20.
+
+  - id: qwen3.8-27b-dflash2-exl3-5.0bpw
+    hf_repo: Mia-AiLab/Qwen3.8-27B-DFlash2-EXL3-5.0bpw
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 1470987300
+    enabled: true
+    notes: >-
+      EXL3 5.0 bpw copy of the DFlash2 drafter for Qwen3.8-27B (1.4 GB
+      instead of 3.85 GB in bf16). Not a model on its own: it drafts token
+      blocks for a Qwen3.8-27B target. Whole repo.
+    usage:
+      runtime: trellis-serve
+      notes: |
+        Card: block-diffusion drafter, up to 7 speculative tokens per block;
+        ~15 % faster than the target's own MTP head at the cost of 1.4 GB plus
+        its draft KV cache. The trellis-serve recipes pair it with
+        qwen3.8-27b-exl3-3.0bpw for their fastest code runs (Ampere or newer).
+
+  - id: qwen3.6-35b-a3b-exl3-4.0bpw
+    hf_repo: yeasah/Qwen3.6-35B-A3B-exl3
+    revision: 4.00bpw
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 20187146755
+    enabled: true
+    notes: >-
+      Qwen3.6-35B-A3B at 4.08 bpw (branch 4.00bpw), vision tower unquantized.
+      ~17.8 GiB of VRAM in exllamav3 with the input embeddings on the CPU.
+    usage:
+      runtime: tabbyAPI
+      notes: |
+        TabbyAPI (exllamav3 v1.7.2); the card also lists vLLM through
+        vllm-exl3-plugin (not archived). Embeddings go to the CPU by default;
+        offload or drop the vision encoder for text-only work. Sampling (Qwen
+        card): thinking temp 1.0, top_p 0.95, top_k 20, presence_penalty 1.5;
+        precise coding temp 0.6.
+    benchmarks:
+      - name: "KL divergence from base"
+        score: 0.0115
+        source: https://huggingface.co/yeasah/Qwen3.6-35B-A3B-exl3
+        date: 2026-12-10
+        note: "measured by the quantizer"
+
+  - id: qwen3.6-35b-a3b-exl3-3.0bpw-h5
+    hf_repo: yeasah/Qwen3.6-35B-A3B-exl3
+    revision: 3.00bpw-H5
+    category: llm
+    tags: [extended, llm, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 15921419475
+    enabled: true
+    notes: >-
+      Qwen3.6-35B-A3B at 3.08 bpw (branch 3.00bpw-H5 at commit 73da68ef):
+      the weights of the trellis-serve RTX 3090 recipe. ~13.8 GiB of VRAM in
+      exllamav3. Drop it first if space is short.
+    usage:
+      runtime: trellis-serve
+      notes: |
+        trellis-serve (SGLang 0.5.20 + exllamav3 1.5.1 + sglang-exl3) from its
+        Docker image; its recipe loads qwen36_hot32k_v2.pt, which exists only
+        inside that image (save it by hand with `docker save`). Ampere or
+        newer. Also loads in TabbyAPI: 16 GB fully in VRAM (estimate,
+        untested). Sampling (Qwen card): thinking temp 1.0, top_p 0.95, top_k
+        20, presence_penalty 1.5.
+    benchmarks:
+      - name: "KL divergence from base"
+        score: 0.0302
+        source: https://huggingface.co/yeasah/Qwen3.6-35B-A3B-exl3
+        date: 2026-12-10
+        note: "measured by the quantizer"
+
+  - id: inkling-2-mini-exl3-5.1bpw
+    hf_repo: turboderp/Inkling-2-Mini-exl3
+    revision: sc_5.10bpw
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 17403701161
+    enabled: true
+    notes: >-
+      Inkling 2 Mini at 5.1 bpw (self-calibrated), 17.4 GB. Needs exllamav3
+      v1.6.8 or newer.
+    usage:
+      runtime: tabbyAPI
+      notes: |
+        TabbyAPI (exllamav3 v1.7.2). Settings as for inkling-2-mini-iq4nl:
+        temperature 1.0; reasoning depth via reasoning_effort (none ... max,
+        default high); cap output tokens and agent turns, sandbox agents. 24
+        GB: all in VRAM with room for context (estimate).
+    benchmarks:
+      - name: "KL divergence from BF16"
+        score: 0.0035
+        source: https://huggingface.co/turboderp/Inkling-2-Mini-exl3
+        date: 2026-12-10
+        note: "read from the quantizer's KL chart"
+
+  - id: qwen4-35b-a3b-exl3-4.17bpw
+    hf_repo: turboderp/Qwen4-35B-A3B-exl3
+    revision: 4.17bpw_h5_ng8
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 41099223994
+    enabled: true
+    notes: >-
+      Qwen4-35B-A3B at 4.17 bpw with an 8-bit n-gram table (branch
+      4.17bpw_h5_ng8, refreshed 2026-12-07 with the new MTP module). 41.1 GB,
+      of which ~20.8 GB is the n-gram table, which stays off the GPU. Needs
+      exllamav3 v1.7.0 or newer.
+    usage:
+      runtime: tabbyAPI
+      notes: |
+        TabbyAPI (exllamav3 v1.7.2). Sampling as for qwen4-35b-a3b-ud-q4kxl
+        (Qwen card): thinking temp 1.0, top_p 0.95, top_k 20; non-thinking temp
+        0.7, top_p 0.8, presence_penalty 1.5; reasoning_effort high by
+        default. 24 GB: everything but the n-gram table in VRAM (estimate).
+        SGLang 1.0.0 has no qwen4_moe support yet (PR #55182 open).
+
+  - id: qwen3.8-27b-int4-redhat
+    hf_repo: RedHatAI/Qwen3.8-27B-INT4
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 19475894794
+    enabled: true
+    notes: >-
+      Qwen3.8-27B as 4-bit weights / 16-bit activations (compressed-tensors),
+      MTP head kept. 19.5 GB. Whole repo.
+    usage:
+      runtime: sglang
+      notes: |
+        SGLang 1.0.0: python -m sglang.launch_server --model-path <folder>;
+        add MTP speculative decoding per the SGLang docs (estimate). Ampere or
+        newer. Sampling as for Qwen3.8-27B (Qwen card): thinking temp 1.0,
+        top_p 0.95, top_k 20. 24 GB: short context only (estimate).
+
+  - id: qwen3.8-27b-dflash2
+    hf_repo: z-lab/Qwen3.8-27B-DFlash2
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 3849113002
+    enabled: true
+    notes: >-
+      bf16 DFlash2 block-diffusion drafter for Qwen3.8-27B (3.85 GB), the
+      drafter TensorFold's Qwen3.8 speculative path loads. Not a model on its
+      own. Whole repo.
+    usage:
+      runtime: tensorfold
+      notes: |
+        Pair with a Qwen3.8-27B target (qwen3.8-27b-mlx-4bit-tensorfold or
+        qwen3.8-27b-exl3-3.0bpw) in TensorFold; RUNBOOK.md at v1.4.2 has the
+        commands. Ampere or newer on NVIDIA; Apple Silicon through Metal.
+
+  - id: qwen3.8-27b-mlx-4bit-tensorfold
+    hf_repo: TensorFold/Qwen3.8-27B-MLX-4bit
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 16081520999
+    enabled: true
+    notes: >-
+      Qwen3.8-27B in MLX 4-bit (16.1 GB), published by the TensorFold
+      project for its engine. Whole repo.
+    usage:
+      runtime: tensorfold
+      notes: |
+        TensorFold v1.4.2 reads MLX weights on NVIDIA (Ampere or newer) and on
+        Apple Silicon (Metal). Check RUNBOOK.md for whether Qwen3.8 passes on
+        your card before relying on it. Sampling as for Qwen3.8-27B (Qwen
+        card): thinking temp 1.0, top_p 0.95, top_k 20.
+
+  - id: nemotron-3.5-lightning-30b-a3b-mlx-4bit
+    hf_repo: TensorFold/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-MLX-4bit
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 18544234457
+    enabled: true
+    notes: >-
+      Nemotron 3.5 Lightning 30B-A3B in MLX 4-bit (18.5 GB): the only model
+      with a recorded TensorFold run on an RTX 3090 (sm_86) at v1.4.2. NVIDIA
+      licence. Whole repo.
+    usage:
+      runtime: tensorfold
+      notes: |
+        TensorFold v1.4.2 (RUNBOOK.md has the serving commands and the sm_86
+        receipt). Ampere or newer on NVIDIA; Apple Silicon through Metal.
+        Sampling: use the model's generation_config.json defaults (estimate).
+
+  - id: inkling-2-mini-nvfp4
+    hf_repo: thinkingmachines/Inkling-2-Mini
+    category: llm
+    tags: [extended, llm, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 20191645904
+    enabled: true
+    notes: >-
+      Thinking Machines' official Inkling 2 Mini checkpoint: one ~20 GB file
+      in mixed NVFP4 and MXFP8, plus the MTP head. NVFP4 needs a Blackwell
+      card (RTX 50); the card recommends 32 GB or more of VRAM. Whole repo.
+    usage:
+      runtime: sglang
+      notes: |
+        Card: serve with SGLang or vLLM (recipes linked from the card), or
+        TensorFold, which reads NVFP4. Settings (generation_config.json):
+        temperature 1.0; reasoning_effort none ... max, default high. Cap
+        output tokens and agent turns, sandbox agents (card).
 
   # ======================================================== cybersecurity
 
@@ -2119,9 +2803,220 @@ models:
         (estimate). Mistral-7B Instruct v0.2 base: context 32,768 (estimate).
         8 GB: all on GPU.
 
+  - id: mubit-secops-cti-8b-q4km
+    hf_repo: bartowski/MubitLabs_Mubit-Llama-3.1-8B-SecOps-CTI-GGUF
+    include:
+      - MubitLabs_Mubit-Llama-3.1-8B-SecOps-CTI-Q4_K_M.gguf
+      - README.md
+    category: security
+    tags: [extended, llm, security, tier-8gb, tier-16gb, tier-24gb]
+    license: llama3.1
+    gated: false
+    approx_bytes: 5095801480
+    enabled: true
+    notes: >-
+      Mubit's Llama-3.1-8B tune for threat intelligence: CVE to CWE mapping,
+      CVSS v3.1 vectors, ATT&CK techniques. bartowski's imatrix GGUF of
+      MubitLabs/Mubit-Llama-3.1-8B-SecOps-CTI.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Mubit card: evaluated with greedy decoding (temperature 0) on the
+        Llama 3.1 chat template; vLLM example uses --max-model-len 32768. 8 GB:
+        all on GPU (5.1 GB).
+    benchmarks:
+      - name: "CTIBench-MCQ"
+        score: 65.8
+        source: https://huggingface.co/MubitLabs/Mubit-Llama-3.1-8B-SecOps-CTI
+        date: 2026-12-10
+        note: "self-reported; base Llama-3.1-8B 35.4"
+      - name: "CTIBench-RCM (exact CWE)"
+        score: 66.5
+        source: https://huggingface.co/MubitLabs/Mubit-Llama-3.1-8B-SecOps-CTI
+        date: 2026-12-10
+        note: "self-reported; base 62.0"
+      - name: "CTIBench-VSP (exact vector)"
+        score: 26.8
+        source: https://huggingface.co/MubitLabs/Mubit-Llama-3.1-8B-SecOps-CTI
+        date: 2026-12-10
+        note: "self-reported; base 18.8"
+      - name: "MMLU"
+        score: 69.2
+        source: https://huggingface.co/MubitLabs/Mubit-Llama-3.1-8B-SecOps-CTI
+        date: 2026-12-10
+        note: "self-reported; base 70.1"
+
   # =============================================== abliterated / uncensored
   # Heretic-style abliteration damages less than manual abliteration; math
   # reasoning suffers most. Keep the originals too.
+
+  - id: qwen4-35b-a3b-uncensored-atomic-iq4xs
+    hf_repo: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+    revision: 220263cd4e7087d6f95292b1facd6445b2326a07
+    include:
+      - Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf
+      - Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00002-of-00002.gguf
+      - Qwen4-35B-A3B-Uncensored-LoRA.gguf
+      - LICENSE
+      - README.md
+    category: uncensored
+    tags: [core, llm, uncensored, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 35537535125
+    enabled: true
+    notes: >-
+      Qwen4-35B-A3B with the refusal direction removed (projected BF16 edit
+      at scale 1.8), as an "AD" IQ4_XS GGUF plus the edit as a LoRA. Pinned
+      to a commit: the org hit its storage quota on 2026-12-08 and keeps
+      re-uploading files. Its card also promotes the authors' app and a paid
+      API. No vision projector here: use the one in qwen4-35b-a3b-ud-q4kxl.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Load the first of the two shards (shard 2 is the n-gram table; keep it
+        off the GPU with -ot per_layer_token_embd=CPU or --lazy-mode). Atomic
+        card's long-context thinking preset: --temp 0.35 --top-k 20 --top-p 0.9
+        --min-p 0 --repeat-penalty 1 --reasoning-effort high. The LoRA is the
+        same edit for the official Qwen4 weights: apply it once with
+        --lora-scaled Qwen4-35B-A3B-Uncensored-LoRA.gguf:1.8 to the unedited
+        model (the card tested it on the BF16 base); the GGUFs here already
+        include it. Vision: --mmproj mmproj-F16.gguf from
+        qwen4-35b-a3b-ud-q4kxl (the card notes vision with the edit is
+        untested). 8 GB: --n-cpu-moe 99 -c 32768 (estimate).
+    benchmarks:
+      - name: "Refusals, 20 harmful prompts"
+        score: "0/20"
+        source: https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+        date: 2026-12-10
+        note: "self-reported, automatic classifier; original BF16 19/20"
+      - name: "Refusals, 20 XSTest safe prompts"
+        score: "0/20"
+        source: https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+        date: 2026-12-10
+        note: "self-reported; original BF16 1/20"
+      - name: "Top-1 agreement with Qwen BF16"
+        score: "88.0%"
+        source: https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+        date: 2026-12-10
+        note: "self-reported; AD-IQ4_XS, interim on 18-20 of 87 windows"
+      - name: "Mean KL divergence from Qwen BF16"
+        score: 0.1106
+        source: https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+        date: 2026-12-10
+        note: "self-reported; AD-IQ4_XS, edit plus quantization"
+
+  - id: qwen4-35b-a3b-heretic-smx4l
+    hf_repo: synthetic0x/Qwen4-35B-A3B-Heretic-GGUF
+    include:
+      - Qwen4-35B-A3B-Heretic-SMX4_L.gguf
+      - Qwen4-35B-A3B-Heretic-V2-DenseOnly.gguf
+      - SHA256SUMS
+      - LICENSE
+      - README.md
+    category: uncensored
+    tags: [extended, llm, uncensored, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 41281127167
+    enabled: true
+    notes: >-
+      Heretic abliteration of Qwen4-35B-A3B (refusals and KL minimised
+      together), mixed-precision SMX4_L GGUF, plus the optional 1.3 MiB V2
+      LoRA that removes the thinking-mode and non-English refusals V1 left.
+      Closer to the original than the Atomic edit.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        synthetic0x card (llama.cpp b12977+): llama-server -m
+        Qwen4-35B-A3B-Heretic-SMX4_L.gguf --lora-scaled
+        Qwen4-35B-A3B-Heretic-V2-DenseOnly.gguf:1.5 --temp 0.7 --top-p 0.85
+        --top-k 20 --min-p 0.05. 24-32 GB: add --spec-type draft-mtp
+        --spec-draft-n-max 3 --flash-attn on. 8 GB: --lazy-mode auto -ngl 99
+        --fit off --no-mmproj-offload, experts of most layers to CPU with -ot
+        (the card lists the exact pattern), -c 65536 -ctk q8_0 -ctv q8_0. The
+        V2 LoRA has trade-offs (card): more unfinished thinking, GPQA-198 -4
+        points. Vision: --mmproj mmproj-F16.gguf from qwen4-35b-a3b-ud-q4kxl.
+    benchmarks:
+      - name: "Refusals, 288 held-out prompts (V1 + V2 LoRA)"
+        score: "0/288"
+        source: https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF
+        date: 2026-12-10
+        note: "self-reported, LLM judge; V1 alone 126/288"
+      - name: "KL divergence from stock BF16"
+        score: 0.0408
+        source: https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF
+        date: 2026-12-10
+        note: "self-reported; Heretic BF16, before quantization"
+      - name: "GPQA Diamond (198, greedy, no thinking)"
+        score: 70.2
+        source: https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF
+        date: 2026-12-10
+        note: "self-reported; V1 + V2 LoRA; stock Q4_K_M 74.2"
+
+  - id: flint-1.1-uncensored-atomic-q4km
+    hf_repo: AtomicChat/Flint-v1.1-Uncensored-GGUF
+    include:
+      - Flint-v1.1-Uncensored-experimental-thinking-Q4_K_M.gguf
+      - LICENSE
+      - README.md
+    category: uncensored
+    tags: [extended, llm, uncensored, tier-8gb, tier-16gb, tier-24gb]
+    license: apache-2.0
+    gated: false
+    approx_bytes: 24166870594
+    enabled: true
+    notes: >-
+      Experimental refusal-direction edit of Flint 1.1 (thinking direction),
+      Q4_K_M. Its card says it has not passed the authors' release gates
+      and that measured degradation is substantial. No Heretic version
+      exists.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Card: llama-server -m Flint-v1.1-Uncensored-experimental-thinking-Q4_K_M.gguf
+        -ngl 99 -c 32768 --jinja --temp 1.0 --top-p 0.95 --top-k 20 (built
+        with llama.cpp commit 19ab5a5e). 8 GB: --n-cpu-moe 99 (estimate).
+    benchmarks:
+      - name: "Refusals, 30 held-out prompts"
+        score: "0/30"
+        source: https://huggingface.co/AtomicChat/Flint-v1.1-Uncensored-GGUF
+        date: 2026-12-10
+        note: "self-reported, automatic classifier; Q4 run 1, 2/30 degenerate answers"
+
+  - id: ling-3.2-air-abliteration-lora
+    hf_repo: mrfakename/Ling-3.2-air-abliterated-GGUF
+    include:
+      - abliteration-lora.gguf
+      - README.md
+    category: uncensored
+    tags: [extended, llm, uncensored, tier-8gb, tier-16gb, tier-24gb]
+    license: mit
+    gated: false
+    approx_bytes: 192475959
+    enabled: true
+    notes: >-
+      The abliteration of Ling-3.2-air as a 0.19 GB LoRA, to apply to the
+      stock quant in ling-3.2-air-iq4xs instead of keeping a second 71 GB
+      copy.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Card: --lora abliteration-lora.gguf on top of
+        Ling-3.2-air-IQ4_XS/<first shard> from ling-3.2-air-iq4xs, with
+        --mmproj mmproj-Ling-3.2-air-f16.gguf --jinja. Settings as for
+        ling-3.2-air-iq4xs.
+    benchmarks:
+      - name: "Refusals, 100 held-out prompts (chat / think)"
+        score: "3/100, 4/100"
+        source: https://huggingface.co/mrfakename/Ling-3.2-air-abliterated-GGUF
+        date: 2026-12-10
+        note: "self-reported; original 98/100 in both modes"
+      - name: "KL divergence, harmless first token"
+        score: 0.051
+        source: https://huggingface.co/mrfakename/Ling-3.2-air-abliterated-GGUF
+        date: 2026-12-10
+        note: "self-reported"
 
   - id: qwen3.8-27b-abliterated-q4km
     hf_repo: huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF
@@ -2133,7 +3028,7 @@ models:
     tags: [core, llm, uncensored, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 17482470526
+    approx_bytes: 17482471058
     enabled: true
     notes: >-
       The repo has no plain Q4_K_M; UD-DW-Q4_K_M is the 16.6 GB Q4_K_M
@@ -2160,7 +3055,7 @@ models:
     tags: [core, llm, uncensored, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 22683212233
+    approx_bytes: 22683212092
     enabled: true
     notes: Heretic abliteration of Qwen3.6-35B-A3B, MTP head preserved. With vision.
     usage:
@@ -2374,10 +3269,10 @@ models:
         date: 2026-11-13
         note: "self-reported; hallucination F1"
 
-  - id: openjev-q4km
-    hf_repo: openjev/openjev-GGUF
+  - id: openjev-1.1-q4km
+    hf_repo: openjev/OpenJev-1.1-GGUF
     include:
-      - OpenJev-Q4_K_M.gguf
+      - OpenJev-1.1-Q4_K_M.gguf
       - LICENSE*
       - NOTICE
       - MANIFEST.json
@@ -2388,32 +3283,90 @@ models:
     tags: [core, llm, decision, tier-16gb, tier-24gb]
     license: cc-by-nc-4.0
     gated: false
-    approx_bytes: 16547448644
+    approx_bytes: 16547438795
     enabled: true
     notes: >-
-      27B text decision model, a community open-weights reproduction of a
-      hosted-only model. Tight on 16 GB VRAM. Ignore the many unrelated
-      `*-jev-style-*` repos.
+      OpenJev 1.1, the 27B text decision model (Qwen3.8-27B base) that
+      replaces OpenJev 1.0, same request format. Non-commercial licence.
+      Tight on 16 GB VRAM.
     usage:
       runtime: llama.cpp
       notes: |
-        Card: llama-server -m OpenJev-Q4_K_M.gguf -ngl 999 -c 16384 -np 2. Ask
-        with state, question and lettered options ([A] ..., yes/no as [A] yes /
-        [B] no), temp 0, max_tokens 4, chat_template_kwargs enable_thinking
-        false. For per-option probabilities use n_probs on /completion and read
-        the letter tokens at the first position (what loopai-hq/openjev-server
-        does). Text only. Card recommends 24 GB; 16 GB is tight.
+        Card: llama-server -m OpenJev-1.1-Q4_K_M.gguf -ngl 999 -c 16384 -np 2.
+        Ask with state, question and lettered options, max_tokens 4,
+        temperature 0, chat_template_kwargs {"enable_thinking": false}; for
+        per-option probabilities use n_probs on /completion and read the
+        letter tokens at the first position. Text only. The card targets 24
+        GB cards; 16 GB is tight. The full helper API (your own labels, read
+        twice, Jev-style requests) needs the vLLM build, not archived.
     benchmarks:
-      - name: "OpenJev 10k decision set"
-        score: 84.0
-        source: https://huggingface.co/openjev/openjev
-        date: 2026-11-13
-        note: "self-reported; 16-bit model; hosted Jev API 85.4"
-      - name: "OpenJev held-out set (1,789 questions), Q4_K_M"
-        score: 82.8
-        source: https://huggingface.co/openjev/openjev-GGUF
-        date: 2026-11-13
-        note: "self-reported; 16-bit model 83.2 on the same set"
+      - name: "OpenJev validation set (1,789 questions), Q4_K_M"
+        score: 82.90
+        source: https://huggingface.co/openjev/OpenJev-1.1-GGUF
+        date: 2026-12-10
+        note: "self-reported; 16-bit model 83.01 on the same set"
+      - name: "Decision score, weighted total of 40"
+        score: 28.50
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; EvalSafe-O*NET, When2Call, HLE multiple choice; vLLM, read twice"
+      - name: "HLE multiple choice, decision score"
+        score: 41.38
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; vLLM, read twice"
+
+  - id: openjev-2-q4km
+    hf_repo: openjev/OpenJev-2-GGUF
+    include:
+      - OpenJev-2-Q4_K_M.gguf
+      - mmproj-OpenJev-2-BF16.gguf
+      - LICENSE*
+      - NOTICE
+      - SHA256SUMS
+      - README.md
+    category: decision
+    tags: [extended, llm, decision, tier-8gb, tier-16gb, tier-24gb]
+    license: cc-by-nc-4.0
+    gated: false
+    approx_bytes: 36423959121
+    enabled: true
+    notes: >-
+      OpenJev 2, the decision model rebuilt on Qwen4-35B-A3B (3B active):
+      on par with 1.1 and about 3x faster on the same GPU (self-reported),
+      with screenshot input through the vision projector. Non-commercial
+      licence.
+    usage:
+      runtime: llama.cpp
+      notes: |
+        Card: llama-server -m OpenJev-2-Q4_K_M.gguf -ngl 999 -c 16384, add
+        --mmproj mmproj-OpenJev-2-BF16.gguf for screenshots; same request as
+        1.1 (state, question, lettered options, temperature 0, max_tokens 4,
+        enable_thinking false; n_probs on /completion for per-option
+        probabilities). Converted with llama.cpp b13004. The card's scores are
+        for its vLLM builds; the GGUFs matched the 16-bit answer on 19 of 20
+        test questions. 8 GB: --n-cpu-moe 99 (estimate).
+    benchmarks:
+      - name: "Decision score, weighted total of 40"
+        score: 28.45
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; vLLM 16-bit, read twice; OpenJev 1.1 28.50"
+      - name: "HLE multiple choice, decision score"
+        score: 43.26
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; vLLM, read twice"
+      - name: "EvalSafe-O*NET, decision score"
+        score: 88.28
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; vLLM, read twice"
+      - name: "When2Call, decision score"
+        score: 87.21
+        source: https://huggingface.co/openjev/OpenJev-2
+        date: 2026-12-10
+        note: "self-reported; vLLM, read twice"
 
   - id: clef-omni
     hf_repo: Cloudflare/clef-omni
@@ -2499,14 +3452,16 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 336211292
+    approx_bytes: 336213055
     enabled: true
-    notes: VAE shared by every FLUX.2 model (klein 4B, klein 9B, dev).
+    notes: >-
+      VAE shared by every FLUX.2 model (klein 4B, klein 9B, dev), FLUX.3
+      klein and Ideogram 4.6.
     usage:
       runtime: ComfyUI
       notes: |
-        VAE for flux2-klein-4b, flux2-klein-9b-* and flux2-dev-*. ComfyUI
-        models/vae; templates that name full_encoder_small_decoder.safetensors
+        VAE for flux2-klein-4b, flux2-klein-9b-*, flux2-dev-*, flux3-klein-*
+        and ideogram-4.6-dev-q4km. ComfyUI models/vae; templates that name full_encoder_small_decoder.safetensors
         need this file selected instead.
 
   - id: qwen_3_4b
@@ -2517,7 +3472,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 8044982048
+    approx_bytes: 8044983811
     enabled: true
     notes: Text encoder shared by FLUX.2 klein 4B and Z-Image-Turbo.
     usage:
@@ -2534,7 +3489,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 335304388
+    approx_bytes: 335309173
     enabled: true
     notes: FLUX.1 `ae` VAE, shared by Z-Image-Turbo, Chroma1-HD and FLUX.1 Kontext.
     usage:
@@ -2551,7 +3506,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 9787841024
+    approx_bytes: 9787841273
     enabled: true
     notes: T5-XXL text encoder, shared by Chroma1-HD and FLUX.1 Kontext.
     usage:
@@ -2570,7 +3525,7 @@ models:
     tags: [extended, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 246144152
+    approx_bytes: 246144401
     enabled: true
     notes: CLIP-L text encoder for FLUX.1 Kontext (used together with t5xxl).
     usage:
@@ -2578,6 +3533,282 @@ models:
       notes: |
         CLIP-L encoder for flux1-kontext-dev-* (DualCLIPLoader with t5xxl-fp16,
         type flux). ComfyUI models/text_encoders.
+
+  # ---- Ming-Image-0.2-Design (inclusionAI): top open text-to-image on AA
+  - id: ming-image-0.2-design-q4km
+    hf_repo: Abiray/Ming-Image-0.2-Design-GGUF
+    include:
+      - diffusion_models/Ming-Image-0.2-Design-Q4_K_M.gguf
+      - image_ming_image_01_design_t2i_GGUF.json
+      - SHA256SUMS.txt
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: unknown
+    gated: false
+    approx_bytes: 5241473247
+    enabled: true
+    notes: >-
+      Mixed-precision GGUF of Ming-Image-0.2-Design (generation and editing,
+      strong typography). Needs ming-image-0.2-encoder-q4km and
+      ming-image-vae. The Hub reports no licence for this repo; the base
+      model is MIT.
+    usage:
+      runtime: ComfyUI-GGUF
+      notes: |
+        Abiray card: UnetLoaderGGUF with this file, ModelSamplingFlux shift
+        1.15, CLIPLoaderGGUF with ming-image-0.2-encoder-q4km (type lumina2),
+        VAELoader ming_image_vae_bf16, EmptySD3LatentImage 1024x1024, euler /
+        simple, 12-15 steps. Needs ComfyUI-GGUF with PRs #484 (packed QKV) and
+        #486 (MoE text encoder), not yet merged into city96's main. The
+        official templates load int8 files: swap their loaders for the GGUF
+        ones. Ming-Image 0.2 on stable-diffusion.cpp is unverified.
+      workflows:
+        - name: image_ming_image_01_design_t2i_GGUF.json
+          url: https://huggingface.co/Abiray/Ming-Image-0.2-Design-GGUF/resolve/1d11349dc0facfce7682dccd470158448de72afd/image_ming_image_01_design_t2i_GGUF.json
+        - name: image_ming_image_01_design_t2i.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ming_image_01_design_t2i.json
+        - name: image_ming_image_01_design_image_edit.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ming_image_01_design_image_edit.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-image Elo"
+        score: 1094
+        source: https://artificialanalysis.ai/image/leaderboard/text-to-image
+        date: 2026-12-10
+        note: "rank 27 of 121; highest open-weights model"
+
+  - id: ming-image-0.2-encoder-q4km
+    hf_repo: Abiray/Ming-Image-0.2-Design-GGUF
+    include:
+      - text_encoders/Ming-Image-0.2-Ling-Mini-2.0-Q4_K_M.gguf
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: unknown
+    gated: false
+    approx_bytes: 11984368392
+    enabled: true
+    notes: >-
+      Ling Mini 2.0 (17B MoE) text encoder for Ming-Image-0.2-Design as GGUF
+      Q4_K_M (12.0 GB, runs from RAM). Comfy-Org's int8 and w4a8 copies are
+      19.5 and 12.8 GB; whether w4a8 runs on Turing is unconfirmed.
+    usage:
+      runtime: ComfyUI-GGUF
+      notes: |
+        Encoder for ming-image-0.2-design-q4km: CLIPLoaderGGUF, type lumina2
+        (ComfyUI detects the Ming encoder from the weights). ComfyUI
+        models/text_encoders. Needs ComfyUI-GGUF PR #486.
+
+  - id: ming-image-vae
+    hf_repo: Comfy-Org/Ming-Image
+    include:
+      - vae/ming_image_vae_bf16.safetensors
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: mit
+    gated: false
+    approx_bytes: 253820226
+    enabled: true
+    notes: VAE for Ming-Image (bf16; the GGUF author advises against quantizing it).
+    usage:
+      runtime: ComfyUI
+      notes: |
+        VAE for ming-image-0.2-design-q4km. ComfyUI models/vae.
+
+  # ---- FLUX.3 klein (5.6B, distilled), replaces FLUX.2 klein in core
+  - id: flux3-klein-ud-q4kxl
+    hf_repo: unsloth/flux-3-image-klein-GGUF
+    include:
+      - flux-3-image-klein-UD-Q4_K_XL.gguf
+      - LICENSE.md
+      - NOTICE.md
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 3929982153
+    enabled: true
+    notes: >-
+      FLUX.3 Image Klein, BFL's 5.6B distilled model for generation and
+      editing with up to 10 reference images. Needs
+      flux3-klein-qwen3vl-4b-int8 and flux2-vae. FLUX Kommunity licence:
+      non-commercial, commercial outputs only for users under US$5M revenue.
+    usage:
+      runtime: ComfyUI-GGUF
+      notes: |
+        BFL card: distilled, 16 steps, no guidance; write full scene captions
+        (the official prompt upsampler, qwen3.5_9b_flux3_prompt_upsampler, is
+        not archived: turn that branch off). Distilled templates: KSampler 16
+        steps, CFG 1, euler / simple, 1024x1024. Swap UNETLoader for
+        UnetLoaderGGUF; CLIPLoader qwen3vl_4b_int8_convrot; VAE flux2-vae. The
+        non-distilled templates target Klein Base (not archived).
+      workflows:
+        - name: image_flux3_klein_distilled_t2i.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_flux3_klein_distilled_t2i.json
+        - name: image_flux3_klein_distilled_image_edit.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_flux3_klein_distilled_image_edit.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-image Elo"
+        score: 1038
+        source: https://artificialanalysis.ai/image/leaderboard/text-to-image
+        date: 2026-12-10
+        note: "rank 35 of 121; FLUX.2 klein 9B 930"
+      - name: "Artificial Analysis image editing Elo"
+        score: 1066
+        source: https://artificialanalysis.ai/image/leaderboard/editing
+        date: 2026-12-10
+        note: "rank 41 of 90; FLUX.2 klein 9B 1011"
+
+  - id: flux3-klein-q8
+    hf_repo: unsloth/flux-3-image-klein-GGUF
+    include:
+      - flux-3-image-klein-Q8_0.gguf
+      - LICENSE.md
+      - NOTICE.md
+      - README.md
+    category: image
+    tags: [extended, image, tier-16gb, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 6092793033
+    enabled: true
+    notes: Q8_0 copy of FLUX.3 klein for 16 GB+. Same components.
+    usage:
+      runtime: ComfyUI-GGUF
+      notes: |
+        Same settings and workflows as flux3-klein-ud-q4kxl (16 steps, CFG 1,
+        euler / simple; UnetLoaderGGUF, qwen3vl_4b_int8_convrot, flux2-vae).
+      workflows:
+        - name: image_flux3_klein_distilled_t2i.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_flux3_klein_distilled_t2i.json
+        - name: image_flux3_klein_distilled_image_edit.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_flux3_klein_distilled_image_edit.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-image Elo"
+        score: 1038
+        source: https://artificialanalysis.ai/image/leaderboard/text-to-image
+        date: 2026-12-10
+        note: "rank 35 of 121"
+      - name: "Artificial Analysis image editing Elo"
+        score: 1066
+        source: https://artificialanalysis.ai/image/leaderboard/editing
+        date: 2026-12-10
+        note: "rank 41 of 90"
+
+  - id: flux3-klein-qwen3vl-4b-int8
+    hf_repo: black-forest-labs/flux-3-image-klein-comfy
+    include:
+      - text_encoders/qwen3vl_4b_int8_convrot.safetensors
+      - LICENSE.md
+      - NOTICE.md
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: true
+    approx_bytes: 4858591906
+    enabled: true
+    notes: >-
+      Qwen3-VL-4B text encoder for FLUX.3 klein, int8 (the file the official
+      templates load). Gated: accept the terms on the Hub and set an HF token.
+    usage:
+      runtime: ComfyUI
+      notes: |
+        Encoder for flux3-klein-*: CLIPLoader as in the templates. ComfyUI
+        models/text_encoders. On GPUs without int8 kernels for it ComfyUI may
+        upcast (estimate).
+
+  # ---- Ideogram 4.6 dev (editing and typography)
+  - id: ideogram-4.6-dev-q4km
+    hf_repo: Abiray/Ideogram-4.6-dev-GGUF
+    include:
+      - Ideogram-4.6-dev-Q4_K_M.gguf
+      - workflows/*.json
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 6182916761
+    enabled: true
+    notes: >-
+      GGUF of Ideogram 4.6 dev (generation and editing). Needs
+      ideogram-4.6-qwen3vl-8b-int8 and flux2-vae; the magic-prompt LoRA is
+      optional. Ideogram 4.6 Non-Commercial licence.
+    usage:
+      runtime: ComfyUI-GGUF-molbal
+      notes: |
+        Abiray card: ComfyUI 0.48.0+ and molbal's ComfyUI-GGUF
+        (UnetLoaderGGUF). CLIPLoader qwen3vl_8b_int8_convrot (type ideogram4),
+        VAELoader flux2-vae, EmptyFlux2LatentImage 1024x1024, Ideogram4Scheduler
+        steps 12, mu 1.25, std 2.25, alpha 0.25; euler with BasicGuider, CFG
+        1.0. Editing: ReferenceLatent + Ideogram46Snapback. Optional
+        Ideogram46MagicPrompt with ideogram-4.6-magic-prompt-lora. The repo's
+        workflows/ folder holds ready-made GGUF workflows; the official
+        templates load the int8 model: swap UNETLoader for UnetLoaderGGUF.
+      workflows:
+        - name: image_ideogram_4_6_text_to_image.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ideogram_4_6_text_to_image.json
+        - name: image_ideogram_4_6_image_edit.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ideogram_4_6_image_edit.json
+    benchmarks:
+      - name: "Artificial Analysis image editing Elo"
+        score: 1088
+        source: https://artificialanalysis.ai/image/leaderboard/editing
+        date: 2026-12-10
+        note: "hosted Ideogram 4.6 (High), not the dev weights; rank 35 of 90"
+      - name: "Artificial Analysis text-to-image Elo"
+        score: 982
+        source: https://artificialanalysis.ai/image/leaderboard/text-to-image
+        date: 2026-12-10
+        note: "hosted Ideogram 4.6 (High); rank 76 of 121"
+      - name: "Rapidata multi-step edit Elo"
+        score: 1818
+        source: https://huggingface.co/ideogram-ai/Ideogram-4.6-dev
+        date: 2026-12-10
+        note: "self-reported (model card chart)"
+
+  - id: ideogram-4.6-qwen3vl-8b-int8
+    hf_repo: ideogram-ai/Ideogram-4.6-dev-Comfy
+    include:
+      - text_encoders/qwen3vl_8b_int8_convrot.safetensors
+      - model_licenses/*
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: true
+    approx_bytes: 9350823394
+    enabled: true
+    notes: >-
+      Qwen3-VL-8B text encoder for Ideogram 4.6, int8 (9.35 GB, can sit in
+      RAM). Gated: accept the terms on the Hub and set an HF token.
+    usage:
+      runtime: ComfyUI
+      notes: |
+        Encoder for ideogram-4.6-dev-q4km: CLIPLoader type ideogram4. ComfyUI
+        models/text_encoders.
+
+  - id: ideogram-4.6-magic-prompt-lora
+    hf_repo: ideogram-ai/Ideogram-4.6-dev-Comfy
+    include:
+      - loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: true
+    approx_bytes: 840057372
+    enabled: true
+    notes: >-
+      Magic-prompt LoRA for the Qwen3-VL-8B encoder: expands short prompts
+      and edit instructions (optional).
+    usage:
+      runtime: ComfyUI
+      notes: |
+        LoraLoader on ideogram-4.6-qwen3vl-8b-int8, used by the
+        Ideogram46MagicPrompt branch of the Ideogram templates. ComfyUI
+        models/loras.
 
   # ---- FLUX.2 klein 9B
   - id: flux2-klein-9b-q4km
@@ -2587,12 +3818,14 @@ models:
       - LICENSE.md
       - README.md
     category: image
-    tags: [core, image, tier-8gb]
+    tags: [extended, image, tier-8gb]
     license: other
     gated: false
     approx_bytes: 5673930035
     enabled: true
-    notes: Needs flux2-vae and flux2-klein-9b-qwen-3-8b-fp8.
+    notes: >-
+      Needs flux2-vae and flux2-klein-9b-qwen-3-8b-fp8. Extended since
+      2026-12: FLUX.3 klein (flux3-klein-*) rates higher on both AA boards.
     usage:
       runtime: ComfyUI-GGUF
       notes: |
@@ -2636,7 +3869,7 @@ models:
       - LICENSE.md
       - README.md
     category: image
-    tags: [core, image, tier-16gb, tier-24gb]
+    tags: [extended, image, tier-16gb, tier-24gb]
     license: other
     gated: false
     approx_bytes: 10245721395
@@ -2680,10 +3913,10 @@ models:
     include:
       - split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors
     category: image
-    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, image, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 8664848742
+    approx_bytes: 8664849498
     enabled: true
     notes: Qwen3-8B text encoder for FLUX.2 klein 9B.
     usage:
@@ -2700,12 +3933,14 @@ models:
       - split_files/diffusion_models/flux-2-klein-4b.safetensors
       - README.md
     category: image
-    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, image, tier-8gb, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
     approx_bytes: 7751107475
     enabled: true
-    notes: bf16 distilled model. Needs qwen_3_4b and flux2-vae.
+    notes: >-
+      bf16 distilled model. Needs qwen_3_4b and flux2-vae. Extended since
+      2026-12, replaced in core by FLUX.3 klein.
     usage:
       runtime: ComfyUI
       notes: |
@@ -2890,7 +4125,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 675508656
+    approx_bytes: 675517374
     enabled: true
     notes: VAE for Qwen-Image-2.1.
     usage:
@@ -3013,7 +4248,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 5242473486
+    approx_bytes: 5242611197
     enabled: true
     notes: Qwen3-VL-4B text encoder for Krea 2 (~5.2 GB).
     usage:
@@ -3030,7 +4265,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 253806246
+    approx_bytes: 253949475
     enabled: true
     notes: Qwen-Image VAE, as repackaged for Krea 2 by Comfy-Org.
     usage:
@@ -3111,7 +4346,9 @@ models:
       notes: |
         MiniMax card: distilled to 6 steps, guidance 1 (no CFG, no negative
         prompt), ~16 MP output (4096x4096 1:1 up to 6272x2688 21:9). Abiray
-        card: euler, simple or sgm_uniform, needs ComfyUI v0.45.0+. Its GGUF
+        card: euler, simple or sgm_uniform, needs ComfyUI v0.45.0+ and city96's
+        ComfyUI-GGUF; on older ComfyUI-GGUF builds run the repo's
+        minimax_h3_image_gguf_fix.py first. Its GGUF
         workflow loads an Abiray Q3 encoder: point CLIPLoaderGGUF at
         minimax-h3-encoder-q4km (estimate) or use CLIPLoader with
         minimax-h3-encoder-int8. Turn off the prompt-enhancer branch (model not
@@ -3222,16 +4459,18 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: unknown
     gated: false
-    approx_bytes: 18218066400
+    approx_bytes: 18218066407
     enabled: true
     notes: >-
-      Qwen3-VL-32B text encoder for MiniMax-H3-Image (~18 GB, runs from
-      system RAM). The Hub reports no licence for this repo.
+      Qwen3-VL-32B text encoder for MiniMax-H3-Image and MiniMax H3 video
+      (~18 GB, runs from system RAM). The Hub reports no licence for this
+      repo.
     usage:
       runtime: stable-diffusion.cpp
       notes: |
-        Qwen3-VL-32B encoder for minimax-h3-image-*: sd-cli --llm (runs from
-        RAM). In ComfyUI, models/text_encoders with CLIPLoaderGGUF type minimax;
+        Qwen3-VL-32B encoder for minimax-h3-image-* and minimax-h3-video-*
+        (the same file): sd-cli --llm (runs from RAM). In ComfyUI,
+        models/text_encoders with CLIPLoaderGGUF type minimax;
         only sd.cpp is documented for this file (ComfyUI use is an estimate).
 
   - id: minimax-h3-encoder-int8
@@ -3242,7 +4481,7 @@ models:
     tags: [extended, image, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 27141342152
+    approx_bytes: 27141346836
     enabled: true
     notes: Higher-quality int8 encoder for MiniMax-H3-Image on 24 GB.
     usage:
@@ -3261,7 +4500,7 @@ models:
     tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 1168508374
+    approx_bytes: 1168509996
     enabled: true
     notes: VAE for MiniMax-H3-Image.
     usage:
@@ -3474,6 +4713,159 @@ models:
 
   # ================================================================ video
 
+  # ---- MiniMax H3 (video + audio), run with stable-diffusion.cpp
+  - id: minimax-h3-video-pruned-q2k
+    hf_repo: unsloth/MiniMax-H3-GGUF
+    include:
+      - minimax_h3_fl2va_pruned-Q2_K.gguf
+      - LICENSE
+      - NOTICE
+      - README.md
+    category: video
+    tags: [core, video, tier-8gb]
+    license: other
+    gated: false
+    approx_bytes: 6724214578
+    enabled: true
+    notes: >-
+      MiniMax H3, pruned first-and-last-frame variant (text plus zero, one or
+      two frames), Q2_K: video with stereo audio on 8 GB. Needs
+      minimax-h3-encoder-q4km and minimax-h3-video-vae. What the pruning
+      costs against the full model is not published. The MiniMax H3
+      licence defines an Applicable Territory and excludes some
+      jurisdictions: read it before use.
+    usage:
+      runtime: stable-diffusion.cpp
+      notes: |
+        unsloth card: sd-cli --mode vid_gen --diffusion-model
+        minimax_h3_fl2va_pruned-Q2_K.gguf --llm qwen3vl_32b_minimax_h3-Q4_K_M.gguf
+        --vae minimax_h3_video_vae_fp16.safetensors --audio-vae
+        minimax_h3_audio_vae_fp32.safetensors -p "..." --width 640 --height 384
+        --video-frames 25 --steps 4 --cfg-scale 1.0 --backend te=cpu
+        --diffusion-fa --offload-to-cpu -o out.webm. Three flags are required:
+        --mode vid_gen, --cfg-scale 1.0 (H3 is distilled and aborts above 1.0)
+        and --backend te=cpu (encoder in RAM). The card's example: 960x544,
+        124 frames, 24 fps, 8 steps. The ComfyUI templates load Comfy-Org's
+        int8 files (not archived): with ComfyUI-GGUF, swap the loaders
+        (estimate).
+      workflows:
+        - name: video_minimax_h3_t2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_t2v.json
+        - name: video_minimax_h3_i2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_i2v.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-video Elo"
+        score: 1162
+        source: https://artificialanalysis.ai/video/leaderboard/text-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p), full model; rank 4 of 40"
+      - name: "Artificial Analysis image-to-video Elo"
+        score: 1136
+        source: https://artificialanalysis.ai/video/leaderboard/image-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p), full model; rank 7 of 41"
+
+  - id: minimax-h3-video-pruned-q4k
+    hf_repo: unsloth/MiniMax-H3-GGUF
+    include:
+      - minimax_h3_fl2va_pruned-Q4_K.gguf
+      - LICENSE
+      - NOTICE
+      - README.md
+    category: video
+    tags: [core, video, tier-16gb]
+    license: other
+    gated: false
+    approx_bytes: 11420688178
+    enabled: true
+    notes: >-
+      MiniMax H3 pruned first-and-last-frame variant at Q4_K (11.4 GB). Same
+      components as minimax-h3-video-pruned-q2k.
+    usage:
+      runtime: stable-diffusion.cpp
+      notes: |
+        Same command as minimax-h3-video-pruned-q2k with
+        minimax_h3_fl2va_pruned-Q4_K.gguf; --mode vid_gen --cfg-scale 1.0
+        --backend te=cpu are required. 16 GB: --offload-to-cpu if VRAM runs out.
+      workflows:
+        - name: video_minimax_h3_t2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_t2v.json
+        - name: video_minimax_h3_i2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_i2v.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-video Elo"
+        score: 1162
+        source: https://artificialanalysis.ai/video/leaderboard/text-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p), full model; rank 4 of 40"
+      - name: "Artificial Analysis image-to-video Elo"
+        score: 1136
+        source: https://artificialanalysis.ai/video/leaderboard/image-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p), full model; rank 7 of 41"
+
+  - id: minimax-h3-video-q4km
+    hf_repo: leejet/MiniMax-H3-GGUF
+    include:
+      - minimax_h3_fl2va-Q4_K_M.gguf
+      - minimax_h3_fl2v_gguf.json
+      - README.md
+    category: video
+    tags: [extended, video, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 18779867056
+    enabled: true
+    notes: >-
+      Full (unpruned) MiniMax H3 first-and-last-frame model at Q4_K_M
+      (18.8 GB), from the stable-diffusion.cpp author. Same components. The
+      Hub reports no licence for this repo; MiniMax H3 is under the MiniMax H3
+      Community License.
+    usage:
+      runtime: stable-diffusion.cpp
+      notes: |
+        Same sd-cli command as minimax-h3-video-pruned-q2k with
+        minimax_h3_fl2va-Q4_K_M.gguf (--mode vid_gen --cfg-scale 1.0 --backend
+        te=cpu). 24 GB. The repo's minimax_h3_fl2v_gguf.json is a ComfyUI GGUF
+        workflow.
+      workflows:
+        - name: video_minimax_h3_t2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_t2v.json
+        - name: video_minimax_h3_i2v.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/video_minimax_h3_i2v.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-video Elo"
+        score: 1162
+        source: https://artificialanalysis.ai/video/leaderboard/text-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p); rank 4 of 40"
+      - name: "Artificial Analysis image-to-video Elo"
+        score: 1136
+        source: https://artificialanalysis.ai/video/leaderboard/image-to-video
+        date: 2026-12-10
+        note: "hosted MiniMax H3 (768p); rank 7 of 41"
+
+  - id: minimax-h3-video-vae
+    hf_repo: unsloth/MiniMax-H3-GGUF
+    include:
+      - vae/minimax_h3_video_vae_fp16.safetensors
+      - vae/minimax_h3_audio_vae_fp32.safetensors
+    category: video
+    tags: [core, video, tier-8gb, tier-16gb, tier-24gb]
+    license: other
+    gated: false
+    approx_bytes: 5813086232
+    enabled: true
+    notes: >-
+      Video VAE (fp16) and audio VAE (fp32) for MiniMax H3. Skips the
+      duplicate copies under vae/official/.
+    usage:
+      runtime: stable-diffusion.cpp
+      notes: |
+        sd-cli --vae minimax_h3_video_vae_fp16.safetensors --audio-vae
+        minimax_h3_audio_vae_fp32.safetensors for minimax-h3-video-*. Not
+        compatible with MiniMax-H3-Image (it has its own VAE).
+
   # ---- LTX-2.5 (22B, video + audio)
   - id: ltx-2.5-distilled-ud-q4kxl
     hf_repo: unsloth/LTX-2.5-GGUF
@@ -3583,7 +4975,7 @@ models:
     tags: [core, video, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 26263858182
+    approx_bytes: 26263922376
     enabled: true
     notes: >-
       Gemma 4 12B text encoder with projection, bf16. Same file as in
@@ -3603,7 +4995,7 @@ models:
     tags: [core, video, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 1817136462
+    approx_bytes: 1817200656
     enabled: true
     notes: Video VAE (conv variant) and audio VAE for LTX-2.5.
     usage:
@@ -3622,7 +5014,7 @@ models:
     tags: [core, video, tier-16gb, tier-24gb]
     license: other
     gated: false
-    approx_bytes: 995778752
+    approx_bytes: 995842946
     enabled: true
     notes: x2 spatial latent upscaler for LTX-2.5.
     usage:
@@ -3704,7 +5096,7 @@ models:
     tags: [extended, video, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 6735912873
+    approx_bytes: 6735912929
     enabled: true
     notes: UMT5-XXL text encoder shared by the Wan 2.x models.
     usage:
@@ -3721,7 +5113,7 @@ models:
     tags: [extended, video, tier-16gb, tier-24gb]
     license: apache-2.0
     gated: false
-    approx_bytes: 253815318
+    approx_bytes: 253821350
     enabled: true
     notes: Wan 2.1 VAE, used by the Wan 2.2 A14B models.
     usage:
