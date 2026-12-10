@@ -138,6 +138,10 @@ which every runtime gets.
 | Edge0 | source only; build it | Edge0 Chat app | source only; builds for Metal, runs the 35B model only |
 | vLLM | wheels (CUDA) | not supported by vLLM (use WSL) | source only (vLLM builds for CPU there) |
 | transformers | wheels (CUDA PyTorch) | source only | source only |
+| inference-optimisation skill | source (an agent skill with stdlib Python scripts) | same | same |
+| exllamav3 + TabbyAPI | wheels (CUDA PyTorch, exllamav3 CUDA wheel) | wheels (same) | source only (CUDA only) |
+| SGLang | wheels (CUDA, glibc 2.34+) | source only | source only |
+| TensorFold | CUDA build (driver R580+) | source only | Metal build |
 
 The hardware tiers assume an NVIDIA GPU. On a Mac, the GPU and system RAM are
 one pool, so a model fits when its files and context fit in unified memory.
@@ -305,7 +309,7 @@ still lands.
 | `wheels.python` | yes | Target Python version, quoted: `"3.12"`. The wheels only install on that version. |
 | `wheels.platforms` | yes | pip platform tags, one wheelhouse each: `manylinux_2_28_x86_64` (or another glibc version, `manylinux2014_x86_64`, `*_aarch64`), `win_amd64`, `win_arm64`, `macosx_11_0_arm64` style. |
 | `wheels.requirements` | | Requirements files, as paths inside the runtime's source. They are read from the archived source at `ref`, so they match the pinned commit. `-r` includes are followed. |
-| `wheels.packages` | | Extra requirement lines, such as a CUDA build of PyTorch. `requirements` or `packages` is needed. Environment markers pick lines per platform, e.g. `"torch==2.14.1+cu130; sys_platform != 'darwin'"` and `"torch==2.14.1; sys_platform == 'darwin'"`. |
+| `wheels.packages` | | Extra requirement lines, such as a CUDA build of PyTorch. `requirements` or `packages` is needed. Environment markers pick lines per platform, e.g. `"torch==2.14.1+cu130; sys_platform != 'darwin'"` and `"torch==2.14.1; sys_platform == 'darwin'"`. A wheel published outside any index can be pinned by URL, `"name @ https://…/name-1.0-cp312-cp312-linux_x86_64.whl ; sys_platform == 'linux'"`; it is locked by the version in its file name. |
 | `wheels.index_url` | | Primary package index, e.g. `https://download.pytorch.org/whl/cu130`. Default: PyPI. |
 | `wheels.extra_index_urls` | | More indexes. Every index is searched for the best match. |
 | `wheels.start` | | How to start the runtime once installed. Written to `INSTALL.md`. |

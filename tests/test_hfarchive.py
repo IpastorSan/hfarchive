@@ -1683,6 +1683,54 @@ def test_wheels_are_skipped_when_lock_and_wheels_match(tmp_path, wheels_env, mon
     assert sum("compile" in c for c in calls[m:]) == 2
 
 
+EXL3_URL = ("https://github.com/o/exllamav3/releases/download/v1.7.2/"
+            "exllamav3-1.7.2%2Bcu128.torch2.9.0-cp312-cp312-linux_x86_64.whl")
+
+
+def test_pin_lines_read_wheels_pinned_by_url(tmp_path):
+    resolved = tmp_path / "resolved.txt"
+    resolved.write_text(f"click==8.1.7\nexllamav3 @ {EXL3_URL}\n"
+                        "Foo_Bar[x] @ https://h/foo_bar-2.0-py3-none-any.whl ; sys_platform == 'linux'\n"
+                        "src @ git+https://h/src\n")
+    assert hfa.read_pins(resolved) == {"click": "8.1.7", "exllamav3": "1.7.2+cu128.torch2.9.0",
+                                       "foo-bar": "2.0"}
+    assert hfa.pin_lines(resolved)["exllamav3"][1] == f"exllamav3 @ {EXL3_URL}"
+    assert hfa.pin_lines(resolved)["foo-bar"][1] == "Foo_Bar @ https://h/foo_bar-2.0-py3-none-any.whl"
+
+
+def test_wheels_pinned_by_url_are_downloaded_and_locked(tmp_path, monkeypatch):
+    """A URL pin keeps its URL when pip fetches pins one by one, and its wheel,
+    named by version, is kept and locked like any other."""
+    dest = tmp_path / "drive"
+    dest.mkdir()
+    rt = hfa.Runtime.parse({"id": "app", "git": "https://h/app", "ref": "v1", "wheels": {
+        "python": "3.12", "platforms": ["manylinux_2_28_x86_64"],
+        "packages": [f"exllamav3 @ {EXL3_URL}", "click==8.1.7"]}})
+    resolved = tmp_path / "resolved.txt"
+    resolved.write_text(f"click==8.1.7\nexllamav3 @ {EXL3_URL}\n")
+    monkeypatch.setattr(hfa, "resolve_wheels", lambda *a: (resolved, [], None))
+    requested: list[list[str]] = []
+
+    def run(cmd, env=None):
+        d = Path(cmd[cmd.index("-d") + 1])
+        lines = Path(cmd[cmd.index("-r") + 1]).read_text().splitlines()
+        requested.append(lines)
+        if len(lines) > 1:
+            return 1, "ERROR: connection reset"  # the batch fails, one by one works
+        name, version = next(iter(hfa.read_pins(Path(cmd[cmd.index("-r") + 1])).items()))
+        (d / f"{name}-{version}-py3-none-any.whl").write_bytes(name.encode())
+        return 0, ""
+    monkeypatch.setattr(hfa, "run_tool", run)
+    tmp = tmp_path / "t"
+    tmp.mkdir()
+    summary = hfa.download_wheelhouse(rt, rt.wheels, "manylinux_2_28_x86_64", [], [],
+                                      ("uv", ["pip"]), dest, tmp, {})
+    assert summary["status"] == "complete", summary
+    assert sorted(map(sorted, requested[1:])) == [["click==8.1.7"], [f"exllamav3 @ {EXL3_URL}"]]
+    lock = (rt.wheels_dir(dest) / "manylinux_2_28_x86_64" / hfa.LOCK_NAME).read_text()
+    assert "exllamav3==1.7.2+cu128.torch2.9.0 --hash=sha256:" in lock
+
+
 def test_unavailable_requirements_make_the_runtime_partial(tmp_path, wheels_env):
     dest, calls = wheels_env
     rt = python_runtime(make_python_upstream(tmp_path, "click\nnot-on-any-index==1.0\n"))
@@ -1772,7 +1820,7 @@ def test_curated_python_runtimes_pin_wheels():
     cat = hfa.load_catalog(CURATED)
     with_wheels = {rt.id: rt.wheels for rt in cat.runtimes if rt.wheels}
     assert set(with_wheels) == {"ComfyUI", "ComfyUI-GGUF", "ComfyUI-GGUF-molbal", "vllm",
-                                "transformers"}
+                                "transformers", "tabbyAPI", "sglang"}
     assert {w.python for w in with_wheels.values()} == {"3.12"}
     comfy = with_wheels["ComfyUI"]
     assert comfy.platforms == ["manylinux_2_28_x86_64", "win_amd64",
@@ -1783,6 +1831,9 @@ def test_curated_python_runtimes_pin_wheels():
     for rid in ("ComfyUI-GGUF", "ComfyUI-GGUF-molbal"):
         assert with_wheels[rid].requirements == ["requirements.txt"]
     assert all(w.start for w in with_wheels.values())
+    # exllamav3 ships its CUDA wheels only on GitHub: pinned by URL, one per platform
+    exl3 = [p for p in with_wheels["tabbyAPI"].packages if p.startswith("exllamav3 @ ")]
+    assert len(exl3) == 2 and all("/v1.7.2/" in p for p in exl3)
 
 
 def test_full_run_with_partial_wheels_exits_1(tmp_path, wheels_env, monkeypatch):
@@ -1832,6 +1883,7 @@ def test_compatible_platforms_cover_older_manylinux():
     tags = hfa.compatible_platforms("manylinux_2_28_x86_64")
     assert tags[0] == "manylinux_2_28_x86_64" and "manylinux_2_17_x86_64" in tags
     assert "manylinux2014_x86_64" in tags and "manylinux_2_29_x86_64" not in tags
+    assert tags[-1] == "linux_x86_64"  # wheels pinned by URL, such as exllamav3's
     assert hfa.compatible_platforms("win_amd64") == ["win_amd64"]
     cmd = hfa.build_download_command(["pip"], hfa.Wheels.parse("app", WHEELS_OK), "manylinux_2_28_x86_64",
                                      Path("lock"), Path("whl"))
@@ -1929,7 +1981,7 @@ def test_macos_wheels_resolve_for_the_tagged_macos_release(tmp_path, wheels_env,
 
 def test_curated_selection_covers_macos_arm64():
     cat = hfa.load_catalog(CURATED)
-    assert "llama-b12649-bin-macos-arm64.tar.gz" in cat.runtime_by_id("llama.cpp").release_assets
+    assert "llama-b12977-bin-macos-arm64.tar.gz" in cat.runtime_by_id("llama.cpp").release_assets
     assert any("Darwin-macOS" in a and a.endswith("-arm64.zip")
                for a in cat.runtime_by_id("stable-diffusion.cpp").release_assets)
     for rid in ("ComfyUI", "ComfyUI-GGUF", "ComfyUI-GGUF-molbal"):

@@ -100,26 +100,26 @@ profiles:
 runtimes:
   - id: llama.cpp
     git: https://github.com/ggml-org/llama.cpp
-    ref: b12649
+    ref: b12977
     release_assets:
-      - "llama-b12649-bin-ubuntu-cuda-*-x64.tar.gz"
-      - "cudart-llama-b12649-bin-ubuntu-cuda-*-x64.tar.gz"
-      - "llama-b12649-bin-win-cuda-*-x64.zip"
+      - "llama-b12977-bin-ubuntu-cuda-*-x64.tar.gz"
+      - "cudart-llama-b12977-bin-ubuntu-cuda-*-x64.tar.gz"
+      - "llama-b12977-bin-win-cuda-*-x64.zip"
       - "cudart-llama-bin-win-cuda-*-x64.zip"
-      - "llama-b12649-bin-macos-arm64.tar.gz"
+      - "llama-b12977-bin-macos-arm64.tar.gz"
     tags: [core, extended, llm, tier-8gb, tier-16gb, tier-24gb]
     enabled: true
     notes: |
-      b12649 (2026-11-23) = commit 1f8baae28d096624bd47d33d2d179ec479d47720.
-      It is a pre-release build: the latest stable release, v1.0.0 (build
-      b12359, 2026-11-13), predates Inkling 2 support. b12649 includes every
-      Inkling 2 change: the model (#32217), Inkling 2 Mini's looped layers
-      (#32694) and their per-expert scale fix (#32704; builds without it load
-      Mini but produce wrong output). CUDA 12.x builds cover Turing (RTX 20)
-      upwards. Binaries: llama-server, llama-cli; --fit and --jinja are on by
-      default. macOS arm64 build: Metal on Apple Silicon, same binaries and
-      flags. The tier tags assume an
-      NVIDIA card; on a Mac, GPU and RAM share one pool, so a model fits when
+      b12977 (2026-12-04) = commit 1579b02545274244eb159d204218d8dfab37baf0,
+      the build behind stable release v1.1.1 (the binaries are attached to the
+      b12977 tag). It includes every Inkling 2 change: the model (#32217),
+      Inkling 2 Mini's looped layers (#32694) and their per-expert scale fix
+      (#32704; builds without it load Mini but produce wrong output). Linux
+      and Windows each get a CUDA 12 build (Turing, RTX 20, and newer; any
+      recent driver) and a CUDA 13 build (driver R580 or newer). Binaries:
+      llama-server, llama-cli; --fit and --jinja are on by default. macOS
+      arm64 build: Metal on Apple Silicon, same binaries and flags. The tier
+      tags assume an NVIDIA card; on a Mac, GPU and RAM share one pool, so a model fits when
       its file plus context fits in about three quarters of unified memory
       (estimate), and --n-cpu-moe has nothing to offload to.
 
@@ -299,6 +299,133 @@ runtimes:
         The transformers wheel is in the set: use `transformers-v5.22.2/.venv/bin/python`
         from outside transformers-v5.22.2/ (inside it, Python would import the
         source tree instead).
+
+  # ---------------------------------------------------------- 24 GB stacks
+  # Serving engines for a 24 GB (or larger) card. They keep the whole model in
+  # VRAM: none of them offloads MoE experts to system RAM the way llama.cpp's
+  # --n-cpu-moe does, so on the 8 GB tier they only run small models.
+
+  - id: inference-optimisation-skill
+    git: https://github.com/sybil-solutions/inference-optimisation-skill
+    ref: fda968e7fc1996aa23c67139c755fe541c9d4be0
+    tags: [core, extended, llm, tier-8gb, tier-16gb, tier-24gb]
+    enabled: true
+    notes: |
+      MIT. No releases; pinned to the latest commit (2026-11-16). An agent
+      skill for tuning LLM serving speed, not a runtime: compute the
+      theoretical ceiling (bytes per token over measured memory bandwidth for
+      decode, FLOPs for prefill), change one setting at a time, compare against
+      interleaved control runs (median of at least 6), keep a ledger, and gate
+      on long-context checks. skills/inference-optimisation/ holds SKILL.md,
+      the references (levers, gotchas per engine) and stdlib-only scripts:
+      bench.py talks only to a local OpenAI-compatible URL, mem.sh needs
+      Docker. Works with llama.cpp, TabbyAPI, SGLang, vLLM and TensorFold
+      above. Covers decode, prefill, KV cache, time to first token and startup;
+      nothing on image or video models and nothing on answer quality. To use
+      it with an agent, copy skills/inference-optimisation/ into the agent's
+      skills folder (for Claude Code: ~/.claude/skills/).
+
+  - id: exllamav3
+    git: https://github.com/turboderp-org/exllamav3
+    ref: v1.7.2
+    tags: [extended, llm, tier-16gb, tier-24gb]
+    enabled: true
+    notes: |
+      MIT. v1.7.2 = commit 896a4f1213ce48138cc5837a6417d41cf5d4bf33
+      (2026-12-09). The EXL3 inference library and quantizer: convert.py turns
+      a BF16 Hugging Face model into EXL3 at any bits per weight, so a model
+      archived at full precision can be quantized later without the network.
+      NVIDIA only, Ampere (RTX 30) or newer (estimate; its kernels need bf16).
+      Serve it through TabbyAPI below; its wheelhouse holds this release's CUDA
+      12.8 wheel for Python 3.12 (exllamav3 is not on PyPI with CUDA kernels).
+      No macOS build.
+
+  - id: tabbyAPI
+    git: https://github.com/theroyallab/tabbyAPI
+    ref: 5c1dcef04a1049481a7f1aad4b27a51f396f51f1
+    tags: [extended, llm, tier-16gb, tier-24gb]
+    enabled: true
+    notes: |
+      AGPL-3.0. No releases; pinned to the latest commit (2026-12-10), whose
+      pyproject.toml pins exllamav3 v1.7.2. OpenAI-compatible server for EXL3
+      models. The wheels are its `cu12` extra for Python 3.12: torch 2.9.0
+      (CUDA 12.8, any driver from R570), triton, flash-linear-attention and the
+      exllamav3 1.7.2 wheel from that project's GitHub release, ~4 GB per
+      platform. manylinux_2_31 because llguidance ships no older Linux wheel
+      (glibc 2.31 or newer, Ubuntu 20.04+). Its `cu13` extra (torch 2.11,
+      Python 3.12+) and the optional `extras` (embeddings) are not archived.
+      No macOS build.
+    wheels:
+      python: "3.12"
+      platforms: [manylinux_2_31_x86_64, win_amd64]
+      packages: ["fastapi-slim>=0.115", "pydantic>=2.11,<3", "ruamel.yaml", "rich",
+                 "uvicorn>=0.28.1", "jinja2>=3.1.0", "loguru", "sse-starlette>=2.2.0",
+                 "packaging", "tokenizers>=0.21.0", "numpy", "aiofiles", "aiohttp",
+                 "async_lru", "huggingface_hub>=0.32", "psutil", "httptools>=0.5.0",
+                 "pillow", "requests", "setuptools",
+                 "uvloop; sys_platform == 'linux'", "winloop; sys_platform == 'win32'",
+                 "torch==2.9.0+cu128",
+                 "triton; sys_platform == 'linux'", "triton-windows; sys_platform == 'win32'",
+                 "flash-linear-attention>=0.5.0",
+                 "exllamav3 @ https://github.com/turboderp-org/exllamav3/releases/download/v1.7.2/exllamav3-1.7.2%2Bcu128.torch2.9.0-cp312-cp312-linux_x86_64.whl ; sys_platform == 'linux'",
+                 "exllamav3 @ https://github.com/turboderp-org/exllamav3/releases/download/v1.7.2/exllamav3-1.7.2%2Bcu128.torch2.9.0-cp312-cp312-win_amd64.whl ; sys_platform == 'win32'"]
+      index_url: https://download.pytorch.org/whl/cu128
+      extra_index_urls: [https://pypi.org/simple]
+      start: |
+        Copy config_sample.yml to config.yml, set `model_dir` and `model_name`
+        to an EXL3 model folder, then run `.venv/bin/python main.py` inside
+        tabbyAPI-<ref>/ (Windows: `.venv\Scripts\python main.py`). Skip
+        start.sh / start.bat: they install dependencies from the network.
+        The API listens on http://127.0.0.1:5000/v1.
+
+  - id: sglang
+    git: https://github.com/sgl-project/sglang
+    ref: v1.0.0
+    tags: [extended, llm, tier-24gb]
+    enabled: true
+    notes: |
+      Apache-2.0. v1.0.0 = commit 168f85b3a1d85935da845cef2dd7fdd777329db1
+      (2026-11-30; no release assets, the wheel is on PyPI). High-throughput
+      serving with prefix caching (RadixAttention) and speculative decoding.
+      Linux and NVIDIA only here: its docs target a CUDA 13 driver (R580 or
+      newer), and sglang's own wheels need glibc 2.34 (Ubuntu 22.04+). The
+      wheels are sglang 1.0.0 from PyPI with its pinned dependencies (torch
+      2.14.1, flashinfer 0.7.4, transformers 5.19.0), ~200 wheels. The
+      `diffusion` and other optional extras are not archived. Ampere (RTX 30)
+      and newer (estimate: its FP8/FP4 and FA3 paths need Hopper or
+      Blackwell, the rest falls back to FlashInfer and Triton kernels).
+    wheels:
+      python: "3.12"
+      platforms: [manylinux_2_34_x86_64]
+      packages: ["sglang==1.0.0"]
+      start: |
+        The sglang wheel is in the set: run
+        `sglang-v1.0.0/.venv/bin/python -m sglang.launch_server --model-path <model folder>`
+        from outside sglang-v1.0.0/, where Python would import the unbuilt source.
+
+  - id: tensorfold
+    git: https://github.com/ashhart/TensorFold
+    ref: v1.4.2
+    release_assets:
+      - "tensorfold-1.4.2-linux-x86_64.tar.gz"
+      - "tensorfold-1.4.2-linux-x86_64.tar.gz.sha256"
+      - "tensorfold-1.4.2-macos-arm64.tar.gz"
+      - "tensorfold-1.4.2-macos-arm64.tar.gz.sha256"
+    tags: [extended, llm, tier-24gb]
+    enabled: true
+    notes: |
+      Apache-2.0. v1.4.2 = commit 4781e2836f6fe6b01ac423480585fc4cad151317
+      (2026-12-09). LLM engine written in Zig with hand-tuned paths per model
+      family (Qwen3.8 and Qwen4, Inkling 2, GLM, Nemotron); reads MLX, NVFP4
+      and EXL3 weights. Linux: glibc 2.28+, NVIDIA driver R580 or newer, and
+      kernels built for sm_80, sm_86, sm_120 and sm_121 (A100, RTX 30, RTX 50,
+      GB10; RUNBOOK.md at v1.4.2). RTX 40 (sm_89) should load the sm_86
+      kernels (estimate, no recorded run); Turing (RTX 20) and older do not
+      run it. No offload of MoE experts to system RAM. macOS
+      arm64 build: Metal. Run `bin/tensorfold-native --version` in the
+      unpacked folder; RUNBOOK.md has the serving commands. Which model
+      families pass on which card changes from release to release: read
+      RUNBOOK.md before picking weights.
 
 models:
 
