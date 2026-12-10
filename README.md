@@ -134,7 +134,7 @@ which every runtime gets.
 |---|---|---|---|
 | llama.cpp | CUDA build | CUDA build | Metal build |
 | ComfyUI + GGUF nodes | wheels (CUDA PyTorch) | portable 7z and wheels (CUDA PyTorch) | wheels (PyPI PyTorch, MPS); fp8 weights load at 16 bits |
-| stable-diffusion.cpp | CPU and Vulkan builds | CUDA build | build without Metal; rebuild from source with `-DSD_METAL=ON` |
+| stable-diffusion.cpp | CPU and Vulkan builds | CUDA build | Metal build |
 | Edge0 | source only; build it | Edge0 Chat app | source only; builds for Metal, runs the 35B model only |
 | vLLM | wheels (CUDA) | not supported by vLLM (use WSL) | source only (vLLM builds for CPU there) |
 | transformers | wheels (CUDA PyTorch) | source only | source only |
@@ -142,6 +142,7 @@ which every runtime gets.
 | exllamav3 + TabbyAPI | wheels (CUDA PyTorch, exllamav3 CUDA wheel) | wheels (same) | source only (CUDA only) |
 | SGLang | wheels (CUDA, glibc 2.34+) | source only | source only |
 | TensorFold | CUDA build (driver R580+) | source only | Metal build |
+| trellis-serve (EXL3 in SGLang) | source; the Docker image it was measured with is saved by hand (`docker save`) | source only | source only (CUDA only) |
 
 The hardware tiers assume an NVIDIA GPU. On a Mac, the GPU and system RAM are
 one pool, so a model fits when its files and context fit in unified memory.
@@ -165,7 +166,7 @@ machine-readable output.
 
 Without `--config`, `hfarchive` reads `./models.yaml`. If that file is
 missing and the script runs from a clone of this repo, it uses
-`examples/archive-2026-11.yaml` and says so.
+`examples/archive-2026-12.yaml` and says so.
 
 ### Selection
 
@@ -527,8 +528,10 @@ and copied to `_hfarchive/logs/` after any run that downloaded something.
 
 [`examples/`](examples/) holds complete configs you can run or copy from:
 
-- [`archive-2026-11.yaml`](examples/archive-2026-11.yaml): the default
+- [`archive-2026-12.yaml`](examples/archive-2026-12.yaml): the default
   selection `--init` writes, described above.
+- [`archive-2026-11.yaml`](examples/archive-2026-11.yaml): the previous
+  default selection, from November 2026.
 - [`tweet-2026-09.yaml`](examples/tweet-2026-09.yaml): 52 open-weights models
   from a list shared in September 2026 (text, coding, image, video, speech,
   music, OCR, embeddings), about 5.9 TB, with smaller profiles for GGUF-only,

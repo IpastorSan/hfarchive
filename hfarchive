@@ -52,7 +52,7 @@ __version__ = "1.2.1"
 
 DEFAULT_CONFIG = "models.yaml"
 # The curated selection `--init` writes and a clone falls back to.
-CURATED_CONFIG = "archive-2026-11.yaml"
+CURATED_CONFIG = "archive-2026-12.yaml"
 # Raw files of this repo at a ref; the curated config and its guide come from here.
 REPO_RAW_URL = "https://raw.githubusercontent.com/IpastorSan/hfarchive/{ref}/{path}"
 CURATED_URL = REPO_RAW_URL.replace("{path}", "examples/" + CURATED_CONFIG)

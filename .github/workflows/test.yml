@@ -34,7 +34,7 @@ jobs:
         run: |
           uv run --script hfarchive --version
           uv run --script hfarchive --help
-          uv run --script hfarchive --config examples/archive-2026-11.yaml --list
+          uv run --script hfarchive --config examples/archive-2026-12.yaml --list
 
       - name: --init in an empty directory
         working-directory: ${{ runner.temp }}
