@@ -459,6 +459,21 @@ runtimes:
       cuda/docker/Dockerfile.dev .` (needs the network; no token maps).
       Linux, NVIDIA Ampere (sm_86) only.
 
+  - id: local-ai-images
+    git: https://github.com/sybil-solutions/local-ai-images
+    ref: bd929f3ed3253979cf294d627ef447c590699a71
+    tags: [extended, llm, tier-24gb]
+    enabled: true
+    notes: |
+      No licence file. Pinned to a commit from 2026-09-26 whose sglang-exl3/
+      folder holds what trellis-serve's recipes need besides the plugin: the
+      Dockerfile of ghcr.io/0xsero/sglang-exl3, the plugin snapshot baked
+      into that image, and the hot-token maps qwen38_hot32k_v2.pt and
+      qwen36_hot32k_v2.pt. The folder is deleted at the repo's head, so only
+      this commit has them. With the image saved by hand (see trellis-serve)
+      or rebuilt from this Dockerfile, it reproduces the inference-
+      optimisation skill's RTX 3090 EXL3 runs.
+
   - id: tensorfold
     git: https://github.com/ashhart/TensorFold
     ref: v1.4.2
@@ -3535,6 +3550,61 @@ models:
         type flux). ComfyUI models/text_encoders.
 
   # ---- Ming-Image-0.2-Design (inclusionAI): top open text-to-image on AA
+  # Core is Comfy-Org's int8 build, which ComfyUI loads natively. The GGUF
+  # copies below need ComfyUI-GGUF changes that are not merged yet.
+  - id: ming-image-0.2-design-int8
+    hf_repo: Comfy-Org/Ming-Image
+    include:
+      - diffusion_models/ming_image_0.2_design_int8_convrot.safetensors
+      - README.md
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: mit
+    gated: false
+    approx_bytes: 6175239953
+    enabled: true
+    notes: >-
+      Ming-Image-0.2-Design (generation and editing, strong typography) in
+      Comfy-Org's int8 format, the file the official ComfyUI templates load.
+      Needs ming-image-0.2-encoder-int8 and ming-image-vae.
+    usage:
+      runtime: ComfyUI
+      notes: |
+        Official templates below, unchanged: models/diffusion_models. int8
+        weights run on Turing and newer (ComfyUI #14662); 6.2 GB fits 8 GB of
+        VRAM with the encoder in RAM (estimate). The bf16 copy (12.3 GB) in the
+        same repo is the one to add for a 24 GB card.
+      workflows:
+        - name: image_ming_image_01_design_t2i.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ming_image_01_design_t2i.json
+        - name: image_ming_image_01_design_image_edit.json
+          url: https://raw.githubusercontent.com/Comfy-Org/workflow_templates/4c11a13120e354e70ebcd20f197e3886b961a084/templates/image_ming_image_01_design_image_edit.json
+    benchmarks:
+      - name: "Artificial Analysis text-to-image Elo"
+        score: 1094
+        source: https://artificialanalysis.ai/image/leaderboard/text-to-image
+        date: 2026-12-10
+        note: "rank 27 of 121; highest open-weights model"
+
+  - id: ming-image-0.2-encoder-int8
+    hf_repo: Comfy-Org/Ming-Image
+    include:
+      - text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors
+    category: image
+    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    license: mit
+    gated: false
+    approx_bytes: 19507670525
+    enabled: true
+    notes: >-
+      Ling Mini 2.0 (17B MoE) text encoder for Ming-Image-0.2-Design, int8
+      (19.5 GB, runs from RAM on small cards). The w4a8 copy (12.8 GB) is
+      smaller but unconfirmed on Turing.
+    usage:
+      runtime: ComfyUI
+      notes: |
+        Encoder for ming-image-0.2-design-int8. ComfyUI models/text_encoders.
+
   - id: ming-image-0.2-design-q4km
     hf_repo: Abiray/Ming-Image-0.2-Design-GGUF
     include:
@@ -3543,15 +3613,16 @@ models:
       - SHA256SUMS.txt
       - README.md
     category: image
-    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, image, tier-8gb, tier-16gb, tier-24gb]
     license: unknown
     gated: false
     approx_bytes: 5241473247
     enabled: true
     notes: >-
-      Mixed-precision GGUF of Ming-Image-0.2-Design (generation and editing,
-      strong typography). Needs ming-image-0.2-encoder-q4km and
-      ming-image-vae. The Hub reports no licence for this repo; the base
+      Mixed-precision GGUF of Ming-Image-0.2-Design, smaller than the int8
+      core copy. Needs ming-image-0.2-encoder-q4km and ming-image-vae, and
+      ComfyUI-GGUF PRs #484 and #486, unmerged on 2026-12-10 (the archived
+      city96 commit cannot load it). The Hub reports no licence for this repo; the base
       model is MIT.
     usage:
       runtime: ComfyUI-GGUF
@@ -3582,7 +3653,7 @@ models:
     include:
       - text_encoders/Ming-Image-0.2-Ling-Mini-2.0-Q4_K_M.gguf
     category: image
-    tags: [core, image, tier-8gb, tier-16gb, tier-24gb]
+    tags: [extended, image, tier-8gb, tier-16gb, tier-24gb]
     license: unknown
     gated: false
     approx_bytes: 11984368392
@@ -3613,7 +3684,8 @@ models:
     usage:
       runtime: ComfyUI
       notes: |
-        VAE for ming-image-0.2-design-q4km. ComfyUI models/vae.
+        VAE for ming-image-0.2-design-int8 and ming-image-0.2-design-q4km.
+        ComfyUI models/vae.
 
   # ---- FLUX.3 klein (5.6B, distilled), replaces FLUX.2 klein in core
   - id: flux3-klein-ud-q4kxl
