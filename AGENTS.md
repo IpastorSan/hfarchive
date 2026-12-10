@@ -5,7 +5,8 @@ Instructions for coding agents working in this repo. Humans: see README.md.
 ## The repo
 
 - `hfarchive`: the whole tool, one executable Python file run by `uv run --script` (PEP 723 header). There is no package, no `pyproject.toml`; keep it that way.
-- `examples/archive-2026-11.yaml`: the curated default selection that `--init` writes.
+- `examples/archive-2026-12.yaml`: the curated default selection that `--init` writes.
+- `examples/archive-2026-11.yaml`: the previous default selection, kept as an example.
 - `examples/tweet-2026-09.yaml`: an older list, kept as an example.
 - `tests/test_hfarchive.py`: loads the script with `SourceFileLoader`.
 
@@ -14,8 +15,8 @@ Checks before calling work done:
 ```sh
 uv run --no-project --with pytest --with huggingface_hub --with pyyaml pytest -q
 ./hfarchive --help
-./hfarchive --config examples/archive-2026-11.yaml --list
-./hfarchive --config examples/archive-2026-11.yaml --profile all --verify-only   # hits the Hub, no downloads
+./hfarchive --config examples/archive-2026-12.yaml --list
+./hfarchive --config examples/archive-2026-12.yaml --profile all --verify-only   # hits the Hub, no downloads
 ```
 
 CI (`.github/workflows/test.yml`) runs the tests and these smoke checks on Linux, macOS and Windows; it must pass on all three. Keep code portable: paths stored in the manifest or written into Markdown use `/` (`rel_posix`), text files go through `write_text` (UTF-8, LF), subprocess output is decoded as UTF-8, and Windows runs the script as `uv run --script hfarchive`.

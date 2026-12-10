@@ -52,7 +52,7 @@ __version__ = "1.2.1"
 
 DEFAULT_CONFIG = "models.yaml"
 # The curated selection `--init` writes and a clone falls back to.
-CURATED_CONFIG = "archive-2026-11.yaml"
+CURATED_CONFIG = "archive-2026-12.yaml"
 # Raw files of this repo at a ref; the curated config and its guide come from here.
 REPO_RAW_URL = "https://raw.githubusercontent.com/IpastorSan/hfarchive/{ref}/{path}"
 CURATED_URL = REPO_RAW_URL.replace("{path}", "examples/" + CURATED_CONFIG)
@@ -1700,14 +1700,31 @@ def wheel_name_version(filename: str) -> tuple[str, str]:
 _PIN_LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([^\s;#\\]+)")
 
 
-def read_pins(path: Path) -> dict[str, str]:
-    """name -> version from a resolved requirements file."""
+# A wheel pinned by URL, as `uv pip compile` writes a `name @ https://…/x.whl` input.
+_URL_PIN_LINE = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*@\s*(\S+?\.whl)(?:#\S*)?\s*(?:;.*)?$")
+
+
+def pin_lines(path: Path) -> dict[str, tuple[str, str]]:
+    """name -> (version, requirement) from a resolved requirements file, the
+    requirement without markers, as `pip download` evaluates markers for the
+    machine it runs on. A wheel pinned by URL takes its version from the file
+    name in the URL."""
     pins = {}
     for line in path.read_text(encoding="utf-8").splitlines():
-        m = _PIN_LINE.match(line.strip())
-        if m:
-            pins[canonical_name(m[1])] = m[2].lower()
+        line = line.strip()
+        if m := _PIN_LINE.match(line):
+            pins[canonical_name(m[1])] = (m[2].lower(), f"{m[1]}=={m[2]}")
+        elif m := _URL_PIN_LINE.match(line):
+            filename = urllib.parse.unquote(urllib.parse.urlsplit(m[2]).path.rsplit("/", 1)[-1])
+            name, version = wheel_name_version(filename)
+            pins[canonical_name(m[1])] = (version, f"{m[1]} @ {m[2]}")
     return pins
+
+
+def read_pins(path: Path) -> dict[str, str]:
+    """name -> version from a resolved requirements file."""
+    return {name: version for name, (version, _) in pin_lines(path).items()}
 
 
 def requirement_specs(path: Path, seen: set[Path] | None = None) -> list[str]:
@@ -1756,7 +1773,9 @@ def build_resolve_command(uv: str, w: Wheels, platform_tag: str, inputs: list[Pa
 def compatible_platforms(platform_tag: str) -> list[str]:
     """The tags a wheel may carry and still install on `platform_tag`. pip
     download matches --platform exactly, while uv resolves for every older
-    manylinux too, so a manylinux_2_28 set can pin a manylinux_2_17 wheel."""
+    manylinux too, so a manylinux_2_28 set can pin a manylinux_2_17 wheel. It
+    also accepts the plain `linux_<arch>` tag, which GPU projects use for wheels
+    they publish outside PyPI (exllamav3), when a set pins one by URL."""
     m = re.fullmatch(r"manylinux_2_(\d+)_(\w+)", platform_tag)
     if not m:
         return [platform_tag]
@@ -1764,7 +1783,7 @@ def compatible_platforms(platform_tag: str) -> list[str]:
     tags = [f"manylinux_2_{v}_{arch}" for v in range(minor, 4, -1)]
     legacy = {17: "manylinux2014", 12: "manylinux2010", 5: "manylinux1"}
     tags += [f"{name}_{arch}" for v, name in legacy.items() if v <= minor]
-    return tags
+    return tags + [f"linux_{arch}"]
 
 
 def build_download_command(pip: list[str], w: Wheels, platform_tag: str, resolved: Path,
@@ -1890,7 +1909,8 @@ def download_wheelhouse(rt: Runtime, w: Wheels, platform_tag: str, inputs: list[
     if resolved is None:
         return {"status": "failed", "message": f"could not resolve: {error}",
                 "unavailable": unavailable}
-    pins = read_pins(resolved)
+    lines = pin_lines(resolved)
+    pins = {name: version for name, (version, _) in lines.items()}
     wheelhouse.mkdir(parents=True, exist_ok=True)
     log.info("%s: downloading %d wheels for %s...", rt.id, len(pins), platform_tag)
     rc, out = run_tool(build_download_command(pip, w, platform_tag, resolved, wheelhouse))
@@ -1900,7 +1920,7 @@ def download_wheelhouse(rt: Runtime, w: Wheels, platform_tag: str, inputs: list[
         def one(item: tuple[str, str]) -> tuple[int, str]:
             name, version = item
             single = tmp / f"pin-{platform_tag}-{name}.txt"
-            write_text(single, f"{name}=={version}\n")
+            write_text(single, lines[name][1] + "\n")
             return run_tool(build_download_command(pip, w, platform_tag, single, wheelhouse))
 
         todo = [(n, v) for n, v in pins.items() if n not in have]

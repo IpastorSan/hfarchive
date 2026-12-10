@@ -51,7 +51,7 @@ The default selection tags each model with the tiers it runs on in practice:
 | `tier-16gb` | 16 GB VRAM | 64 to 128 GB |
 | `tier-24gb` | 24 GB VRAM (a few entries need 32 GB) | 128 GB |
 
-[`docs/models-2026-11.md`](docs/models-2026-11.md) covers each model in the
+[`docs/models-2026-12.md`](docs/models-2026-12.md) covers each model in the
 selection, with benchmarks and a comparison with current closed frontier
 models.
 
@@ -134,10 +134,15 @@ which every runtime gets.
 |---|---|---|---|
 | llama.cpp | CUDA build | CUDA build | Metal build |
 | ComfyUI + GGUF nodes | wheels (CUDA PyTorch) | portable 7z and wheels (CUDA PyTorch) | wheels (PyPI PyTorch, MPS); fp8 weights load at 16 bits |
-| stable-diffusion.cpp | CPU and Vulkan builds | CUDA build | build without Metal; rebuild from source with `-DSD_METAL=ON` |
+| stable-diffusion.cpp | CPU and Vulkan builds | CUDA build | Metal build |
 | Edge0 | source only; build it | Edge0 Chat app | source only; builds for Metal, runs the 35B model only |
 | vLLM | wheels (CUDA) | not supported by vLLM (use WSL) | source only (vLLM builds for CPU there) |
 | transformers | wheels (CUDA PyTorch) | source only | source only |
+| inference-optimisation skill | source (an agent skill with stdlib Python scripts) | same | same |
+| exllamav3 + TabbyAPI | wheels (CUDA PyTorch, exllamav3 CUDA wheel) | wheels (same) | source only (CUDA only) |
+| SGLang | wheels (CUDA, glibc 2.34+) | source only | source only |
+| TensorFold | CUDA build (driver R580+) | source only | Metal build |
+| trellis-serve (EXL3 in SGLang) | source; the Docker image it was measured with is saved by hand (`docker save`) | source only | source only (CUDA only) |
 
 The hardware tiers assume an NVIDIA GPU. On a Mac, the GPU and system RAM are
 one pool, so a model fits when its files and context fit in unified memory.
@@ -161,7 +166,7 @@ machine-readable output.
 
 Without `--config`, `hfarchive` reads `./models.yaml`. If that file is
 missing and the script runs from a clone of this repo, it uses
-`examples/archive-2026-11.yaml` and says so.
+`examples/archive-2026-12.yaml` and says so.
 
 ### Selection
 
@@ -305,7 +310,7 @@ still lands.
 | `wheels.python` | yes | Target Python version, quoted: `"3.12"`. The wheels only install on that version. |
 | `wheels.platforms` | yes | pip platform tags, one wheelhouse each: `manylinux_2_28_x86_64` (or another glibc version, `manylinux2014_x86_64`, `*_aarch64`), `win_amd64`, `win_arm64`, `macosx_11_0_arm64` style. |
 | `wheels.requirements` | | Requirements files, as paths inside the runtime's source. They are read from the archived source at `ref`, so they match the pinned commit. `-r` includes are followed. |
-| `wheels.packages` | | Extra requirement lines, such as a CUDA build of PyTorch. `requirements` or `packages` is needed. Environment markers pick lines per platform, e.g. `"torch==2.14.1+cu130; sys_platform != 'darwin'"` and `"torch==2.14.1; sys_platform == 'darwin'"`. |
+| `wheels.packages` | | Extra requirement lines, such as a CUDA build of PyTorch. `requirements` or `packages` is needed. Environment markers pick lines per platform, e.g. `"torch==2.14.1+cu130; sys_platform != 'darwin'"` and `"torch==2.14.1; sys_platform == 'darwin'"`. A wheel published outside any index can be pinned by URL, `"name @ https://…/name-1.0-cp312-cp312-linux_x86_64.whl ; sys_platform == 'linux'"`; it is locked by the version in its file name. |
 | `wheels.index_url` | | Primary package index, e.g. `https://download.pytorch.org/whl/cu130`. Default: PyPI. |
 | `wheels.extra_index_urls` | | More indexes. Every index is searched for the best match. |
 | `wheels.start` | | How to start the runtime once installed. Written to `INSTALL.md`. |
@@ -523,8 +528,10 @@ and copied to `_hfarchive/logs/` after any run that downloaded something.
 
 [`examples/`](examples/) holds complete configs you can run or copy from:
 
-- [`archive-2026-11.yaml`](examples/archive-2026-11.yaml): the default
+- [`archive-2026-12.yaml`](examples/archive-2026-12.yaml): the default
   selection `--init` writes, described above.
+- [`archive-2026-11.yaml`](examples/archive-2026-11.yaml): the previous
+  default selection, from November 2026.
 - [`tweet-2026-09.yaml`](examples/tweet-2026-09.yaml): 52 open-weights models
   from a list shared in September 2026 (text, coding, image, video, speech,
   music, OCR, embeddings), about 5.9 TB, with smaller profiles for GGUF-only,
